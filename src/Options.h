@@ -307,6 +307,11 @@ public:
 	static void		SetShowAllClipsInMainList(BOOL bVal);
 	static BOOL		GetShowAllClipsInMainList();
 
+	// Show a tab for each group along the top of the quick paste window
+	static BOOL		m_bShowGroupTabs;
+	static void		SetShowGroupTabs(BOOL bVal);
+	static BOOL		GetShowGroupTabs();
+
 	static void		SetExtraNetworkPassword(CString csPassword);
 	static CString	GetExtraNetworkPassword(bool bFillArray);
 

@@ -57,6 +57,7 @@ BOOL CGetSetOptions::m_bSendPasteMessageAfterSelection;
 BOOL CGetSetOptions::m_bFindAsYouType;
 BOOL CGetSetOptions::m_bEnsureEntireWindowCanBeSeen;
 BOOL CGetSetOptions::m_bShowAllClipsInMainList;
+BOOL CGetSetOptions::m_bShowGroupTabs;
 long CGetSetOptions::m_lMaxClipSizeInBytes;
 DWORD CGetSetOptions::m_dwSaveClipDelay;
 long CGetSetOptions::m_lProcessDrawClipboardDelay;
@@ -282,6 +283,7 @@ void CGetSetOptions::LoadSettings()
 	m_bFindAsYouType = GetFindAsYouType();
 	m_bEnsureEntireWindowCanBeSeen = GetEnsureEntireWindowCanBeSeen();
 	m_bShowAllClipsInMainList = GetShowAllClipsInMainList();
+	m_bShowGroupTabs = GetShowGroupTabs();
 	m_lMaxClipSizeInBytes = GetMaxClipSizeInBytes();
 	m_dwSaveClipDelay = GetSaveClipDelay();
 	m_lProcessDrawClipboardDelay = GetProcessDrawClipboardDelay();
@@ -1700,6 +1702,17 @@ void CGetSetOptions::SetShowAllClipsInMainList(BOOL bVal)
 BOOL CGetSetOptions::GetShowAllClipsInMainList()
 {
 	return GetProfileLong("ShowAllClipsInMainList", TRUE);
+}
+
+void CGetSetOptions::SetShowGroupTabs(BOOL bVal)
+{
+	m_bShowGroupTabs = bVal;
+	SetProfileLong("ShowGroupTabs", bVal);
+}
+
+BOOL CGetSetOptions::GetShowGroupTabs()
+{
+	return GetProfileLong("ShowGroupTabs", TRUE);
 }
 
 long CGetSetOptions::GetMaxClipSizeInBytes()

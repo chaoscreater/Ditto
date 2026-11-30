@@ -169,6 +169,9 @@
     <ClCompile Include="src\GroupStatic.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\GroupTabBar.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\GroupTree.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -674,6 +677,9 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\GroupStatic.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\GroupTabBar.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\GroupTree.h">

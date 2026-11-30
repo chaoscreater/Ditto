@@ -4,6 +4,7 @@
 #include "SearchEditBox.h"
 #include "WndEx.h"
 #include "GroupStatic.h"
+#include "GroupTabBar.h"
 #include "GroupTree.h"
 #include "AlphaBlend.h"
 #include "Sqlite\CppSQLite3.h"
@@ -138,6 +139,8 @@ public:
 	CString m_strSearch;
     CGroupStatic m_stGroup;
     CFont m_groupFont;
+	CGroupTabBar m_groupTabs;
+	CFont m_groupTabFont;
     CString m_Title;
     CGroupTree m_GroupTree;
     CGdipButton m_ShowGroupsFolderBottom;
@@ -185,6 +188,12 @@ public:
     BOOL HideQPasteWindow(bool releaseFocus, BOOL clearSearchData = -1);
     BOOL ShowQPasteWindow(BOOL bFillList = TRUE);
     void MoveControls();
+
+	// Group tabs along the top of the window
+	void UpdateGroupTabs(bool reload);
+	bool IsGroupTabsVisible();
+	int GetTopLevelGroupID(long groupId, long parentId);
+	void AddShowGroupTabsMenuItem(CMenu *pMenu);
 
     void DeleteSelectedRows();
 
@@ -444,6 +453,8 @@ protected:
     afx_msg LRESULT OnRefreshView(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnReloadClipInUI(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnGroupTreeMessage(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnGroupTabSelected(WPARAM wParam, LPARAM lParam);
+	afx_msg void OnMenuShowGroupTabs();
     afx_msg LRESULT OnFillRestOfList(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnRefeshRow(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnSetListCount(WPARAM wParam, LPARAM lParam);

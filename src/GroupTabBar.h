@@ -1,0 +1,91 @@
+#pragma once
+
+#include <vector>
+#include "DPI.h"
+
+// Posted to the parent window when the user clicks a tab.
+// wParam = group id (-1 = History, the list with no group)
+#define NM_GROUP_TAB_SELECTED	(WM_USER + 0x132)
+
+// Pass to SetSelectedID when no tab should look selected (e.g. while showing starred clips)
+#define GROUP_TAB_NONE			-2
+
+class CGroupTabItem
+{
+public:
+	CGroupTabItem() : m_id(-1) {}
+	CGroupTabItem(int id, const CString &text) : m_id(id), m_text(text) {}
+
+	bool operator==(const CGroupTabItem &other) const { return m_id == other.m_id && m_text == other.m_text; }
+
+	int m_id;
+	CString m_text;
+};
+
+// A row of clickable tabs, one per group, drawn with the current Ditto theme.
+// If the tabs do not fit on one row they wrap onto more rows (up to MAX_ROWS).
+// Tabs that still do not fit are listed in a drop down menu on the last row.
+class CGroupTabBar : public CWnd
+{
+public:
+	CGroupTabBar();
+	virtual ~CGroupTabBar();
+
+	BOOL Create(CWnd *pParent, UINT nID, CDPI *pDpi);
+
+	void SetTabFont(CFont *pFont);
+
+	// Returns true if the tabs are different to the ones already shown
+	bool SetTabs(const std::vector<CGroupTabItem> &tabs);
+	void SetSelectedID(int id);
+
+	int GetSelectedID() const { return m_selectedID; }
+	int GetTabCount() const { return (int)m_tabs.size(); }
+
+	// Height in pixels needed to show all the tabs when the bar is the given width
+	int CalcHeight(int width);
+
+protected:
+	static const int MAX_ROWS = 3;
+	static const int HIT_NONE = -1;
+	static const int HIT_OVERFLOW = -2;
+
+	int Scale(int x) const { return m_pDpi != NULL ? m_pDpi->Scale(x) : x; }
+	int RowHeight() const { return Scale(26); }
+
+	void RebuildNaturalWidths();
+	void Layout(int width);
+	void SpreadRow(int first, int last, int rowWidth);
+	int HitTest(CPoint point) const;
+	void ShowOverflowMenu();
+	void NotifySelected(int id);
+	CFont *GetDrawFont();
+
+	CDPI *m_pDpi;
+	CFont *m_pFont;
+
+	std::vector<CGroupTabItem> m_tabs;
+	std::vector<int> m_naturalWidths;
+	std::vector<CRect> m_rects;
+	int m_overflowFrom;
+	CRect m_overflowRect;
+	int m_rowCount;
+	int m_layoutWidth;
+	bool m_layoutDirty;
+
+	int m_selectedID;
+	int m_hotIndex;
+	int m_pressedIndex;
+	bool m_trackingMouse;
+
+protected:
+	afx_msg void OnPaint();
+	afx_msg BOOL OnEraseBkgnd(CDC *pDC);
+	afx_msg void OnSize(UINT nType, int cx, int cy);
+	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
+	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
+	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
+	afx_msg void OnMouseLeave();
+	afx_msg BOOL OnSetCursor(CWnd *pWnd, UINT nHitTest, UINT message);
+	DECLARE_MESSAGE_MAP()
+};

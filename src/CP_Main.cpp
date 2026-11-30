@@ -783,7 +783,10 @@ BOOL CCP_MainApp::TryEnterOldGroupState()
 
 		theApp.RefreshView();
 		if(QPasteWnd())
+		{
 			QPasteWnd()->UpdateStatus(true);
+			QPasteWnd()->UpdateGroupTabs(true);
+		}
 
 		enteredGroup = TRUE;
 	}
@@ -846,7 +849,10 @@ BOOL CCP_MainApp::EnterGroupID(long lID, BOOL clearOldGroupState/* = TRUE*/, BOO
 	{
 		theApp.RefreshView();
 		if(QPasteWnd())
+		{
 			QPasteWnd()->UpdateStatus(true);
+			QPasteWnd()->UpdateGroupTabs(true);
+		}
 	}
 
 	DWORD endTick = GetTickCount();

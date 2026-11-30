@@ -25,6 +25,7 @@
 #include "QPasteWnd.h"
 #include "SendMail.h"
 #include <algorithm>
+#include <functional>
 #include <signal.h>
 #include "CreateQRCodeImage.h"
 #include "QRCodeViewer.h"
@@ -48,6 +49,7 @@ static char THIS_FILE[] = __FILE__;
 #define ON_TOP_WARNING 0x209
 #define ID_SYSTEM_BUTTON		0x210
 #define ID_NO_SEARCH_RESULTS	0x211
+#define ID_GROUP_TABS			0x212
 
 
 #define QPASTE_WIDTH			200
@@ -206,6 +208,8 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_COMMAND(ID_MENU_NEWGROUP, OnMenuNewGroup)
 	ON_COMMAND(ID_MENU_NEWGROUPSELECTION, OnMenuNewGroupSelection)
 	ON_MESSAGE(NM_GROUP_TREE_MESSAGE, OnGroupTreeMessage)
+	ON_MESSAGE(NM_GROUP_TAB_SELECTED, OnGroupTabSelected)
+	ON_COMMAND(ID_MENU_SHOWGROUPTABS, OnMenuShowGroupTabs)
 	ON_COMMAND(ID_BACK_BUTTON, OnBackButton)
 	ON_COMMAND(ID_SYSTEM_BUTTON, OnSystemButton)
 	ON_MESSAGE(CB_UPDOWN, OnUpDown)
@@ -479,6 +483,9 @@ int CQPasteWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	m_stGroup.Create(_T(""), WS_CHILD | WS_VISIBLE, CRect(0, 0, 0, 0), this, ID_GROUP_TEXT);
 
+	m_groupTabs.Create(this, ID_GROUP_TABS, &m_DittoWindow.m_dpi);
+	m_groupTabs.ShowWindow(SW_HIDE);
+
 	//Set the z-order
 	m_lstHeader.SetWindowPos(this, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
 	m_search.SetWindowPos(&m_lstHeader, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
@@ -674,15 +681,36 @@ void CQPasteWnd::MoveControls()
 	//Hide the two pixels of space at the top, not sure where this is coming from
 	int topOfListBox = 0;
 
-	if (theApp.m_GroupID > 0 && m_bShowStarredClips == false)
+	// Group tabs go along the very top of the window
+	int groupTabsHeight = 0;
+	if (IsGroupTabsVisible())
+	{
+		groupTabsHeight = m_groupTabs.CalcHeight(cx);
+
+		m_groupTabs.MoveWindow(0, 0, cx, groupTabsHeight);
+		m_groupTabs.ShowWindow(SW_SHOW);
+
+		topOfListBox = groupTabsHeight;
+	}
+	else if (::IsWindow(m_groupTabs.m_hWnd))
+	{
+		m_groupTabs.ShowWindow(SW_HIDE);
+	}
+
+	// With the tabs showing, the current group is already highlighted in the tabs. The group name and
+	// back button are only needed to get out of a group that is inside another group.
+	bool showGroupRow = theApp.m_GroupID > 0 && m_bShowStarredClips == false &&
+		(groupTabsHeight == 0 || theApp.m_GroupParentID > 0);
+
+	if (showGroupRow)
 	{
 		m_stGroup.ShowWindow(SW_SHOW);
 		m_BackButton.ShowWindow(SW_SHOW);
 
-		m_BackButton.MoveWindow(m_DittoWindow.m_dpi.Scale(2), m_DittoWindow.m_dpi.Scale(2), m_DittoWindow.m_dpi.Scale(16), m_DittoWindow.m_dpi.Scale(16));
-		m_stGroup.MoveWindow(m_DittoWindow.m_dpi.Scale(24), m_DittoWindow.m_dpi.Scale(2), cx - m_DittoWindow.m_dpi.Scale(20), m_DittoWindow.m_dpi.Scale(16));
+		m_BackButton.MoveWindow(m_DittoWindow.m_dpi.Scale(2), topOfListBox + m_DittoWindow.m_dpi.Scale(2), m_DittoWindow.m_dpi.Scale(16), m_DittoWindow.m_dpi.Scale(16));
+		m_stGroup.MoveWindow(m_DittoWindow.m_dpi.Scale(24), topOfListBox + m_DittoWindow.m_dpi.Scale(2), cx - m_DittoWindow.m_dpi.Scale(20), m_DittoWindow.m_dpi.Scale(16));
 
-		topOfListBox = m_DittoWindow.m_dpi.Scale(20);
+		topOfListBox += m_DittoWindow.m_dpi.Scale(20);
 	}
 	else
 	{
@@ -1003,6 +1031,8 @@ BOOL CQPasteWnd::ShowQPasteWindow(BOOL bFillList)
 	m_lstHeader.SetShowTextForFirstTenHotKeys(CGetSetOptions::GetShowTextForFirstTenHotKeys());
 	m_lstHeader.SetShowIfClipWasPasted(CGetSetOptions::GetShowIfClipWasPasted());
 
+	UpdateGroupTabs(true);
+
 	if (bFillList)
 	{
 		FillList();
@@ -1184,6 +1214,8 @@ BOOL CQPasteWnd::NewGroup(bool bGroupSelection, int parentId)
 	{
 		return FALSE;
 	}
+
+	UpdateGroupTabs(true);
 
 	if (!bGroupSelection)
 	{
@@ -1730,12 +1762,18 @@ void CQPasteWnd::ShowRightClickMenu()
 		}
 
 		AddShowStarredClipsMenuItem(cmSubMenu);
+		AddShowGroupTabsMenuItem(cmSubMenu);
 
 		theApp.m_Language.UpdateRightClickMenu(cmSubMenu);
 
 		if (m_bShowStarredClips)
 		{
 			cmSubMenu->CheckMenuItem(ID_MENU_SHOWSTARREDCLIPS, MF_CHECKED);
+		}
+
+		if (CGetSetOptions::GetShowGroupTabs())
+		{
+			cmSubMenu->CheckMenuItem(ID_MENU_SHOWGROUPTABS, MF_CHECKED);
 		}
 
 		cmSubMenu->TrackPopupMenu(TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pp.x, pp.y, this, NULL);
@@ -2039,6 +2077,9 @@ void CQPasteWnd::SetMenuChecks(CMenu* pMenu)
 	if (m_bShowStarredClips)
 		pMenu->CheckMenuItem(ID_MENU_SHOWSTARREDCLIPS, MF_CHECKED);
 
+	if (CGetSetOptions::GetShowGroupTabs())
+		pMenu->CheckMenuItem(ID_MENU_SHOWGROUPTABS, MF_CHECKED);
+
 	if (CGetSetOptions::GetSimpleTextSearch())
 		pMenu->CheckMenuItem(ID_MENU_CONTAINSTEXTSEARCHONLY, MF_CHECKED);
 
@@ -2222,6 +2263,10 @@ void CQPasteWnd::UpdateFont()
 	m_stGroup.SetFont(&m_groupFont);
 	m_stGroup.SetBkColor(CGetSetOptions::m_Theme.MainWindowBG());
 	m_stGroup.SetTextColor(CGetSetOptions::m_Theme.ListBoxEvenRowsText());
+
+	m_groupTabFont.DeleteObject();
+	m_groupTabFont.CreateFont(-m_DittoWindow.m_dpi.Scale(13), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
+	m_groupTabs.SetTabFont(&m_groupTabFont);
 
 	m_noSearchResultsStatic.SetBkColor(CGetSetOptions::m_Theme.MainWindowBG());
 	m_noSearchResultsStatic.SetTextColor(CGetSetOptions::m_Theme.ListBoxEvenRowsText());
@@ -2917,6 +2962,9 @@ bool CQPasteWnd::DeleteClips(CClipIDs& IDs, ARRAY& Indexs)
 
 	m_lstHeader.SetListPos(nFirstSel);
 	UpdateStatus();
+
+	// a group may have been deleted
+	UpdateGroupTabs(true);
 
 	if (m_lstHeader.IsToolTipWindowVisible())
 	{
@@ -4226,6 +4274,9 @@ bool CQPasteWnd::ShowProperties(int id, int row)
 		m_extraDataThread.FireLoadAccelerators();
 
 		m_lstHeader.RefreshVisibleRows();
+
+		// a group may have been renamed
+		UpdateGroupTabs(true);
 
 		if (props.m_lGroupChangedTo >= 0)
 		{
@@ -6200,6 +6251,204 @@ void CQPasteWnd::OnBackButton()
 	theApp.EnterGroupID(theApp.m_GroupParentID);
 }
 
+// The tabs only show when the option is on and there is at least one group (the first tab is always History)
+bool CQPasteWnd::IsGroupTabsVisible()
+{
+	return CGetSetOptions::m_bShowGroupTabs &&
+		::IsWindow(m_groupTabs.m_hWnd) &&
+		m_groupTabs.GetTabCount() > 1;
+}
+
+// Works out which tab should look selected: the top level group that contains the current group
+int CQPasteWnd::GetTopLevelGroupID(long groupId, long parentId)
+{
+	if (groupId <= 0)
+	{
+		return -1;
+	}
+
+	if (parentId <= 0)
+	{
+		return groupId;
+	}
+
+	long top = groupId;
+	long current = parentId;
+
+	// the counter stops us looping forever if the database has a group that is inside itself
+	for (int depth = 0; current > 0 && depth < 64; depth++)
+	{
+		top = current;
+
+		bool found = false;
+		try
+		{
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lParentID FROM Main WHERE lID = %d"), current);
+			if (q.eof() == false)
+			{
+				current = q.getIntField(_T("lParentID"));
+				found = true;
+			}
+		}
+		CATCH_SQLITE_EXCEPTION
+
+		if (found == false)
+		{
+			break;
+		}
+	}
+
+	return top;
+}
+
+void CQPasteWnd::UpdateGroupTabs(bool reload)
+{
+	if (CGetSetOptions::m_bShowGroupTabs == FALSE ||
+		::IsWindow(m_groupTabs.m_hWnd) == FALSE)
+	{
+		return;
+	}
+
+	bool layoutChanged = false;
+
+	if (reload)
+	{
+		std::vector<CGroupTabItem> tabs;
+		tabs.push_back(CGroupTabItem(-1, theApp.m_Language.GetString(_T("GroupTabHistory"), _T("History"))));
+
+		try
+		{
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, mText FROM Main WHERE bIsGroup = 1 AND lParentID = -1 ORDER BY lID ASC"));
+			while (q.eof() == false)
+			{
+				CString name = q.getStringField(_T("mText"));
+				name.Replace(_T("\r"), _T(" "));
+				name.Replace(_T("\n"), _T(" "));
+				name.Replace(_T("\t"), _T(" "));
+				name.Trim();
+
+				tabs.push_back(CGroupTabItem(q.getIntField(_T("lID")), name));
+
+				q.nextRow();
+			}
+		}
+		CATCH_SQLITE_EXCEPTION
+
+		layoutChanged = m_groupTabs.SetTabs(tabs);
+	}
+
+	int selectedId = GROUP_TAB_NONE;
+	if (m_bShowStarredClips == false)
+	{
+		selectedId = GetTopLevelGroupID(theApp.m_GroupID, theApp.m_GroupParentID);
+	}
+	m_groupTabs.SetSelectedID(selectedId);
+
+	// Tabs were added or removed, so the bar may have a different height
+	if (layoutChanged)
+	{
+		MoveControls();
+	}
+}
+
+void CQPasteWnd::AddShowGroupTabsMenuItem(CMenu *pMenu)
+{
+	if (pMenu == NULL ||
+		pMenu->GetMenuState(ID_MENU_SHOWGROUPTABS, MF_BYCOMMAND) != 0xFFFFFFFF)
+	{
+		return;
+	}
+
+	// Put it straight after "Show Starred Clips", which is added to these menus in code
+	std::function<CMenu *(CMenu *, int &)> findStarred = [&](CMenu *menu, int &pos) -> CMenu *
+	{
+		int count = menu->GetMenuItemCount();
+		for (int i = 0; i < count; i++)
+		{
+			if (menu->GetMenuItemID(i) == ID_MENU_SHOWSTARREDCLIPS)
+			{
+				pos = i;
+				return menu;
+			}
+
+			CMenu *subMenu = menu->GetSubMenu(i);
+			if (subMenu != NULL)
+			{
+				CMenu *found = findStarred(subMenu, pos);
+				if (found != NULL)
+				{
+					return found;
+				}
+			}
+		}
+
+		return NULL;
+	};
+
+	int pos = -1;
+	CMenu *parentMenu = findStarred(pMenu, pos);
+	if (parentMenu != NULL && pos >= 0)
+	{
+		parentMenu->InsertMenu(pos + 1, MF_BYPOSITION | MF_STRING, ID_MENU_SHOWGROUPTABS,
+			theApp.m_Language.GetString(_T("ShowGroupTabs"), _T("Show Group Tabs")));
+	}
+}
+
+void CQPasteWnd::OnMenuShowGroupTabs()
+{
+	CGetSetOptions::SetShowGroupTabs(!CGetSetOptions::GetShowGroupTabs());
+
+	UpdateGroupTabs(true);
+	MoveControls();
+}
+
+LRESULT CQPasteWnd::OnGroupTabSelected(WPARAM wParam, LPARAM lParam)
+{
+	int id = (int)wParam;
+
+	m_lstHeader.HidePopup(true);
+
+	// Clicking a tab leaves any search or starred filter and shows that group
+	CString search;
+	m_search.GetWindowText(search);
+
+	bool needsRefill = (m_bShowStarredClips || search.IsEmpty() == FALSE);
+
+	m_bShowStarredClips = false;
+
+	if (search.IsEmpty() == FALSE)
+	{
+		m_bHandleSearchTextChange = false;
+		m_search.SetWindowText(_T(""));
+		m_bHandleSearchTextChange = true;
+	}
+
+	BOOL enteredGroup = TRUE;
+
+	if (theApp.m_GroupID != id)
+	{
+		//Do a send message refresh so the list is filled before we set the position
+		bool bItWas = theApp.m_bAsynchronousRefreshView;
+		theApp.m_bAsynchronousRefreshView = false;
+
+		enteredGroup = theApp.EnterGroupID(id);
+
+		theApp.m_bAsynchronousRefreshView = bItWas;
+	}
+	else if (needsRefill)
+	{
+		FillList();
+	}
+
+	// If the group no longer exists, reload the tabs so it disappears
+	UpdateGroupTabs(enteredGroup == FALSE);
+
+	m_lstHeader.SetListPos(0);
+	m_lstHeader.SetFocus();
+
+	return TRUE;
+}
+
 void CQPasteWnd::OnMenuSearchDescription()
 {
 	CGetSetOptions::SetSearchDescription(!CGetSetOptions::GetSearchDescription());
@@ -7273,6 +7522,7 @@ void CQPasteWnd::OnSystemButton()
 		}
 
 		AddShowStarredClipsMenuItem(cmSubMenu);
+		AddShowGroupTabsMenuItem(cmSubMenu);
 
 		theApp.m_Language.UpdateRightClickMenu(cmSubMenu);
 
