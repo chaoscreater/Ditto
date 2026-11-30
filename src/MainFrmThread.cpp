@@ -131,7 +131,29 @@ void CMainFrmThread::OnSaveClips()
 		m_saveClips.RemoveAll();
 	}
 
-	Log(_T("SaveCopyClips Before AddToDb")); 
+	// Copied with the "copy without saving" hot key, the clip stays on the Windows clipboard but is never added to Ditto
+	if(copyReason == CopyReasonEnum::COPY_NOT_SAVED)
+	{
+		Log(_T("SaveCopyClips - copied with the copy without saving hot key, not adding to the db"));
+
+		delete pLocalClips;
+		return;
+	}
+
+	// Copied with the "temporary copy" hot key, save the clip but mark it to be deleted after a delay
+	bool temporaryCopy = (copyReason == CopyReasonEnum::COPY_TEMPORARY);
+	if(temporaryCopy)
+	{
+		int seconds = CGetSetOptions::GetTemporaryCopySeconds();
+
+		POSITION tempPos = pLocalClips->GetHeadPosition();
+		while(tempPos)
+		{
+			pLocalClips->GetNext(tempPos)->m_tempExpireSeconds = seconds;
+		}
+	}
+
+	Log(_T("SaveCopyClips Before AddToDb"));
 
 	int count = pLocalClips->AddToDB(true);
 
@@ -146,6 +168,12 @@ void CMainFrmThread::OnSaveClips()
 		theApp.OnCopyCompleted(Id, count, copyReason);
 
 		Log(StrF(_T("SaveCopyclips After AddToDb, Id: %d After OnCopyCopyCompleted"), Id));
+
+		if(temporaryCopy)
+		{
+			// make sure the timer that deletes temporary copies is running
+			theApp.m_pMainFrame->PostMessage(WM_ADD_TEMP_CLIP, 0, 0);
+		}
 
 		if (pLocalClips->GetTail()->m_copyReason == CopyReasonEnum::COPY_TO_GROUP &&
 			CGetSetOptions::GetShowMsgWndOnCopyToGroup())
@@ -163,10 +191,12 @@ void CMainFrmThread::OnSaveClips()
 			theApp.m_pMainFrame->PostMessageW(WM_SHOW_MSG_WINDOW, (WPARAM) pMsg, pLocalClips->GetTail()->m_parentId);
 		}
 	
-		if(CGetSetOptions::m_lAutoSendClientCount > 0)
+		// never send a temporary copy to other computers
+		if(CGetSetOptions::m_lAutoSendClientCount > 0 &&
+			temporaryCopy == false)
 		{
 			m_sendToClientThread.FireSendToClient(pLocalClips);
-		}		
+		}
 	}
 
 	delete pLocalClips;

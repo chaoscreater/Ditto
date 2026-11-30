@@ -593,6 +593,7 @@
     <ClCompile Include="src\GroupName.cpp" />
     <ClCompile Include="src\GroupStatic.cpp" />
     <ClCompile Include="src\GroupTabBar.cpp" />
+    <ClCompile Include="src\ClipNote.cpp" />
     <ClCompile Include="src\GroupTree.cpp" />
     <ClCompile Include="src\HListBox.cpp" />
     <ClCompile Include="src\HotKeys.cpp" />
@@ -859,6 +860,7 @@
     <ClInclude Include="src\GroupName.h" />
     <ClInclude Include="src\GroupStatic.h" />
     <ClInclude Include="src\GroupTabBar.h" />
+    <ClInclude Include="src\ClipNote.h" />
     <ClInclude Include="src\GroupTree.h" />
     <ClInclude Include="src\HListBox.h" />
     <ClInclude Include="src\HotKeys.h" />

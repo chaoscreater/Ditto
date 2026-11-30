@@ -234,7 +234,8 @@ CClip::CClip() :
 	m_clipGroupOrder(0),
 	m_globalShortCut(FALSE),
 	m_moveToGroupShortCut(0),
-	m_globalMoveToGroupShortCut(FALSE)
+	m_globalMoveToGroupShortCut(FALSE),
+	m_tempExpireSeconds(0)
 {
 	m_copyReason = CopyReasonEnum::COPY_TO_UNKOWN;
 	m_addToDbStickyEnum = AddToDbStickyEnum::INVALID;
@@ -260,7 +261,8 @@ void CClip::Clear()
 	m_globalShortCut = FALSE;
 	m_moveToGroupShortCut = 0;
 	m_globalMoveToGroupShortCut = 0;
-	
+	m_tempExpireSeconds = 0;
+
 	EmptyFormats();
 }
 
@@ -279,6 +281,7 @@ const CClip& CClip::operator=(const CClip &clip)
 	m_csQuickPaste = clip.m_csQuickPaste;
 	m_moveToGroupShortCut = clip.m_moveToGroupShortCut;
 	m_globalMoveToGroupShortCut = clip.m_globalMoveToGroupShortCut;
+	m_tempExpireSeconds = clip.m_tempExpireSeconds;
 
 	INT_PTR nCount = clip.m_Formats.GetSize();
 	
@@ -773,9 +776,12 @@ bool CClip::AddToDB(bool bCheckForDuplicates)
 
 		m_CRC = GenerateCRC();
 
+		// A temporary copy is always saved as its own clip. If it was matched to an existing duplicate
+		// that clip would be moved to the top and then wrongly deleted along with the temporary copy.
 		if(bCheckForDuplicates &&
-			m_parentId < 0)
-		{	
+			m_parentId < 0 &&
+			m_tempExpireSeconds <= 0)
+		{
 			int nID = FindDuplicate();
 			if(nID >= 0)
 			{
@@ -957,9 +963,16 @@ bool CClip::AddToMainTable()
 		m_Desc.Replace(_T("'"), _T("''"));
 		m_csQuickPaste.Replace(_T("'"), _T("''"));
 
+		// when this clip should be deleted by the temporary copy timer, 0 = never
+		__int64 tempExpires = 0;
+		if(m_tempExpireSeconds > 0)
+		{
+			tempExpires = (__int64)m_Time.GetTime() + m_tempExpireSeconds;
+		}
+
 		CString cs;
-		cs.Format(_T("INSERT into Main (lDate, mText, lShortCut, lDontAutoDelete, CRC, bIsGroup, lParentID, QuickPasteText, clipOrder, clipGroupOrder, globalShortCut, lastPasteDate, stickyClipOrder, stickyClipGroupOrder, MoveToGroupShortCut, GlobalMoveToGroupShortCut) ")
-						_T("values(%lld, '%s', %d, %d, %d, %d, %d, '%s', %f, %f, %d, %lld, %f, %f, %d, %d);"),
+		cs.Format(_T("INSERT into Main (lDate, mText, lShortCut, lDontAutoDelete, CRC, bIsGroup, lParentID, QuickPasteText, clipOrder, clipGroupOrder, globalShortCut, lastPasteDate, stickyClipOrder, stickyClipGroupOrder, MoveToGroupShortCut, GlobalMoveToGroupShortCut, TempExpires) ")
+						_T("values(%lld, '%s', %d, %d, %d, %d, %d, '%s', %f, %f, %d, %lld, %f, %f, %d, %d, %lld);"),
 							m_Time.GetTime(),
 							m_Desc,
 							m_shortCut,
@@ -975,7 +988,8 @@ bool CClip::AddToMainTable()
 							m_stickyClipOrder,
 							m_stickyClipGroupOrder,
 							m_moveToGroupShortCut,
-							m_globalMoveToGroupShortCut);
+							m_globalMoveToGroupShortCut,
+							tempExpires);
 
 		theApp.m_db.execDML(cs);
 

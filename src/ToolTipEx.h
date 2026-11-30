@@ -44,6 +44,9 @@ public:
 	void SetClipData(CString data) { m_clipData = data; m_originalClipData = data; }
 	void SetFolderPath(CString path) { m_folderPath = path; }
 
+	// A note the user has added to this clip, shown under the clip's text
+	void SetNote(const CString &note) { m_note = note; }
+
 	bool GetShowPersistant() { return m_showPersistant; }
 	void ToggleShowPersistant() { OnFirstAlwaysontop(); }
 	bool ToggleWordWrap();
@@ -91,6 +94,8 @@ protected:
 	CImageViewer m_imageViewer;
 	CGroupStatic m_clipDataStatic;
 	CGroupStatic m_folderPathStatic;
+	CGroupStatic m_noteStatic;
+	CString m_note;
 	CString m_clipData;
 	CString m_originalClipData;
 	CFont m_clipDataFont;
@@ -113,6 +118,8 @@ protected:
 	void HighlightSearchText();	
 	void ApplyWordWrap();
 	void SaveWindowSize();
+	CString GetNoteDisplayText();
+	int CalcNoteHeight(int width);
 	CString m_mouseDownOnLink;
 
 	// Generated message map functions
@@ -156,4 +163,5 @@ public:
 	afx_msg void OnUpdateFirstViewtext(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateFirstViewrtf(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateFirstViewhtml(CCmdUI* pCmdUI);
+	afx_msg void OnFirstEditNote();
 };

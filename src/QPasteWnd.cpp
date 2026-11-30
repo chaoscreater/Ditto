@@ -9,6 +9,7 @@
 #include "CF_UnicodeTextAggregator.h"
 #include "client.h"
 #include "ClipCompare.h"
+#include "ClipNote.h"
 #include "CopyProperties.h"
 #include "CP_Main.h"
 #include "DimWnd.h"
@@ -209,6 +210,7 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_COMMAND(ID_MENU_NEWGROUPSELECTION, OnMenuNewGroupSelection)
 	ON_MESSAGE(NM_GROUP_TREE_MESSAGE, OnGroupTreeMessage)
 	ON_MESSAGE(NM_GROUP_TAB_SELECTED, OnGroupTabSelected)
+	ON_MESSAGE(NM_EDIT_NOTE, OnEditNote)
 	ON_COMMAND(ID_MENU_SHOWGROUPTABS, OnMenuShowGroupTabs)
 	ON_COMMAND(ID_BACK_BUTTON, OnBackButton)
 	ON_COMMAND(ID_SYSTEM_BUTTON, OnSystemButton)
@@ -6400,6 +6402,69 @@ void CQPasteWnd::OnMenuShowGroupTabs()
 
 	UpdateGroupTabs(true);
 	MoveControls();
+}
+
+// Opens a small dialog to add or change the note on a clip. The note is saved on its own,
+// the clip's data and description are not touched.
+LRESULT CQPasteWnd::OnEditNote(WPARAM wParam, LPARAM lParam)
+{
+	int id = (int)wParam;
+	if (id <= 0)
+	{
+		return FALSE;
+	}
+
+	CClipNote dlg(this);
+
+	bool loaded = false;
+	try
+	{
+		CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT Notes FROM Main WHERE lID = %d"), id);
+		if (q.eof() == false)
+		{
+			dlg.m_csNote = q.getStringField(_T("Notes"));
+			loaded = true;
+		}
+	}
+	CATCH_SQLITE_EXCEPTION
+
+	//The clip was deleted, or the database could not be read
+	if (loaded == false)
+	{
+		return FALSE;
+	}
+
+	m_bHideWnd = false;
+
+	INT_PTR ret = IDCANCEL;
+	{
+		CDimWnd dimmer(this);
+		ret = dlg.DoModal();
+	}
+
+	m_bHideWnd = true;
+
+	if (ret == IDOK)
+	{
+		try
+		{
+			CppSQLite3Statement stmt = theApp.m_db.compileStatement(_T("UPDATE Main SET Notes = ? WHERE lID = ?;"));
+			stmt.bind(1, dlg.m_csNote);
+			stmt.bind(2, id);
+			stmt.execDML();
+		}
+		CATCH_SQLITE_EXCEPTION
+
+		//Show the description window again so it has the new note
+		if (m_lstHeader.IsToolTipWindowVisible())
+		{
+			m_lstHeader.ShowFullDescription(false, true);
+		}
+	}
+
+	m_lstHeader.SetFocus();
+
+	return TRUE;
 }
 
 LRESULT CQPasteWnd::OnGroupTabSelected(WPARAM wParam, LPARAM lParam)

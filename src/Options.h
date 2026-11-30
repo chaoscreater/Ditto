@@ -307,6 +307,10 @@ public:
 	static void		SetShowAllClipsInMainList(BOOL bVal);
 	static BOOL		GetShowAllClipsInMainList();
 
+	// How long a clip copied with the "temporary copy" hot key stays in Ditto before it is deleted
+	static int		GetTemporaryCopySeconds();
+	static void		SetTemporaryCopySeconds(int seconds);
+
 	// Show a tab for each group along the top of the quick paste window
 	static BOOL		m_bShowGroupTabs;
 	static void		SetShowGroupTabs(BOOL bVal);

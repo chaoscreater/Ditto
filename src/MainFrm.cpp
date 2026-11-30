@@ -81,6 +81,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_FIRST_DELETEALLNONUSEDCLIPS, &CMainFrame::OnFirstDeleteallnonusedclips)
 	ON_MESSAGE(WM_PASTE_CLIP, OnPasteClip)
 	ON_MESSAGE(WM_EDIT_CLIP, OnEditClip)
+	ON_MESSAGE(WM_ADD_TEMP_CLIP, OnAddTempClip)
 
 	ON_WM_SETFOCUS()
 END_MESSAGE_MAP()
@@ -184,7 +185,84 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
     m_thread.Start(this);
 
+	//pick up any temporary copies left over from the last time Ditto ran
+	StartTempClipTimerIfNeeded();
+
     return 0;
+}
+
+LRESULT CMainFrame::OnAddTempClip(WPARAM wParam, LPARAM lParam)
+{
+	StartTempClipTimerIfNeeded();
+	return TRUE;
+}
+
+// Starts the timer if any clip is waiting to be deleted, the timer stops itself when there are none left
+void CMainFrame::StartTempClipTimerIfNeeded()
+{
+	try
+	{
+		CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT lID FROM Main WHERE TempExpires > 0 LIMIT 1"));
+		if(q.eof() == false)
+		{
+			SetTimer(DELETE_TEMP_CLIPS_TIMER, 1000, NULL);
+		}
+	}
+	CATCH_SQLITE_EXCEPTION
+}
+
+// Deletes the temporary copies whose time is up.
+// A temporary copy that has since been moved into a group, or marked as never auto delete, is kept.
+void CMainFrame::DeleteExpiredTempClips()
+{
+	try
+	{
+		__int64 now = CTime::GetCurrentTime().GetTime();
+
+		CClipIDs deleteIds;
+		CClipIDs keepIds;
+
+		{
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, lDontAutoDelete, lParentID, bIsGroup FROM Main WHERE TempExpires > 0 AND TempExpires <= %lld"), now);
+			while(q.eof() == false)
+			{
+				int id = q.getIntField(_T("lID"));
+
+				if(q.getIntField(_T("lDontAutoDelete")) > 0 ||
+					q.getIntField(_T("lParentID")) > 0 ||
+					q.getIntField(_T("bIsGroup")) > 0)
+				{
+					keepIds.Add(id);
+				}
+				else
+				{
+					deleteIds.Add(id);
+				}
+
+				q.nextRow();
+			}
+		}
+
+		for(INT_PTR i = 0; i < keepIds.GetSize(); i++)
+		{
+			theApp.m_db.execDMLEx(_T("UPDATE Main SET TempExpires = 0 WHERE lID = %d"), keepIds[i]);
+		}
+
+		if(deleteIds.GetSize() > 0)
+		{
+			Log(StrF(_T("Deleting %d expired temporary copies"), (int)deleteIds.GetSize()));
+
+			deleteIds.DeleteIDs(false, theApp.m_db);
+			theApp.RefreshView();
+		}
+
+		CppSQLite3Query remaining = theApp.m_db.execQuery(_T("SELECT lID FROM Main WHERE TempExpires > 0 LIMIT 1"));
+		if(remaining.eof())
+		{
+			KillTimer(DELETE_TEMP_CLIPS_TIMER);
+		}
+	}
+	CATCH_SQLITE_EXCEPTION
 }
 
 LRESULT CMainFrame::OnPlainTextPaste(WPARAM wParam, LPARAM lParam)
@@ -433,6 +511,16 @@ LRESULT CMainFrame::OnHotKey(WPARAM wParam, LPARAM lParam)
 	{
 		Log(_T("Cut buffer 5 hot key"));
 		theApp.m_CopyBuffer.StartCopy(4, true);
+	}
+	else if (theApp.m_pTempCopy && wParam == theApp.m_pTempCopy->m_Atom)
+	{
+		Log(_T("Temporary copy hot key, sending copy"));
+		theApp.m_activeWnd.SendCopy(CopyReasonEnum::COPY_TEMPORARY);
+	}
+	else if (theApp.m_pCopyNoSave && wParam == theApp.m_pCopyNoSave->m_Atom)
+	{
+		Log(_T("Copy without saving hot key, sending copy"));
+		theApp.m_activeWnd.SendCopy(CopyReasonEnum::COPY_NOT_SAVED);
 	}
 	else if(theApp.m_pTextOnlyPaste && wParam == theApp.m_pTextOnlyPaste->m_Atom)
 	{
@@ -746,6 +834,12 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 			{
                 m_thread.FireDeleteEntries();
             }
+			break;
+
+		case DELETE_TEMP_CLIPS_TIMER:
+			{
+				DeleteExpiredTempClips();
+			}
 			break;
 
 		case REMOVE_OLD_TEMP_FILES:

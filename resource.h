@@ -877,15 +877,24 @@
 #define ID_SPECIALPASTE_PASTEASIMAGE    33001
 #define ID_MENU_GOTOENTRY               33002
 #define ID_MENU_SHOWGROUPTABS           33003
+#define ID_FIRST_EDITNOTE               33004
+#define IDD_CLIP_NOTE                   410
+#define IDC_HOTKEY_TEMPCOPY             2180
+#define IDC_CHECK_WIN_TEMPCOPY          2181
+#define IDC_STATIC_TEMPCOPY             2182
+#define IDC_HOTKEY_NOSAVECOPY           2183
+#define IDC_CHECK_WIN_NOSAVECOPY        2184
+#define IDC_STATIC_NOSAVECOPY           2185
+#define IDC_NOTE_TEXT                   2186
 
 // Next default values for new objects
 //
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_3D_CONTROLS                     1
-#define _APS_NEXT_RESOURCE_VALUE        394
-#define _APS_NEXT_COMMAND_VALUE         33004
-#define _APS_NEXT_CONTROL_VALUE         2174
+#define _APS_NEXT_RESOURCE_VALUE        411
+#define _APS_NEXT_COMMAND_VALUE         33005
+#define _APS_NEXT_CONTROL_VALUE         2187
 #define _APS_NEXT_SYMED_VALUE           104
 #endif
 #endif

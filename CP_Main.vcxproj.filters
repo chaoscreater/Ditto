@@ -172,6 +172,9 @@
     <ClCompile Include="src\GroupTabBar.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\ClipNote.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\GroupTree.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -680,6 +683,9 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\GroupTabBar.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ClipNote.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\GroupTree.h">

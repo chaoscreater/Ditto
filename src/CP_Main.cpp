@@ -499,7 +499,10 @@ void CCP_MainApp::AfterMainCreate()
 
 	m_pSaveClipboard = new CHotKey("SaveClipboard", 0, false);
 
-	m_pCopyAndSaveClipboard = new CHotKey("CopyAndSaveClipboard", 0, false);	
+	m_pCopyAndSaveClipboard = new CHotKey("CopyAndSaveClipboard", 0, false);
+
+	m_pTempCopy = new CHotKey("TemporaryCopy", 0, false);
+	m_pCopyNoSave = new CHotKey("CopyWithoutSaving", 0, false);
 
 	m_editThread.StartWatchingFolderForChanges();
 

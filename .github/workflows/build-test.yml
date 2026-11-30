@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - group-tabs
+      - my-ditto
   workflow_dispatch:
 
 env:

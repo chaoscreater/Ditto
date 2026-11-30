@@ -46,6 +46,8 @@ public:
 	CHotKeyCtrl	m_HotKey3;
 	CHotKeyCtrl m_TextOnlyKey;
 	CHotKeyCtrl m_copyAndSaveClipboardCtrl;
+	CHotKeyCtrl m_tempCopyCtrl;
+	CHotKeyCtrl m_copyNoSaveCtrl;
 	//}}AFX_DATA
 
 

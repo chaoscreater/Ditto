@@ -25,6 +25,7 @@
 #define DELAYED_SHOW_DITTO_TIMER		16
 #define SET_WINDOWS_THEME_TIMER			17
 #define CLOSE_NO_DB_WINDOW_TIMER        18
+#define DELETE_TEMP_CLIPS_TIMER         19
 
 class CMainFrame: public CFrameWnd
 {
@@ -92,6 +93,11 @@ public:
 	void DoTextOnlyPaste();
 	void RefreshShowInTaskBar();
 
+	// Clips copied with the temporary copy hot key are deleted by a timer once they expire.
+	// The timer only runs while there are temporary copies waiting to be deleted.
+	void StartTempClipTimerIfNeeded();
+	void DeleteExpiredTempClips();
+
     void ShowEditWnd(CClipIDs &Ids);
     CEditFrameWnd* m_pEditFrameWnd;
 
@@ -127,6 +133,7 @@ protected:
 	afx_msg LRESULT OnShowOptions(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnSaveClipboardMessage(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnReAddTaskBarIcon(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnAddTempClip(WPARAM wParam, LPARAM lParam);
 DECLARE_MESSAGE_MAP()public:
     virtual BOOL PreTranslateMessage(MSG *pMsg);
     afx_msg void OnClose();

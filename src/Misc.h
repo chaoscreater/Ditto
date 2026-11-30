@@ -37,7 +37,9 @@ public:
 		COPY_TO_UNKOWN,
 		COPY_TO_GROUP,
 		COPY_TO_BUFFER,
-		COPY_FROM_TOOLTIP
+		COPY_FROM_TOOLTIP,
+		COPY_TEMPORARY, // saved, then deleted automatically after a delay
+		COPY_NOT_SAVED  // put on the clipboard but never saved to the database
 	};
 };
 
@@ -166,6 +168,7 @@ __int64 GetLastWriteTime(const CString &csFile);
 #define WM_REFRESH_FOOTER WM_USER + 232
 #define WM_PASTE_CLIP WM_USER + 233
 #define WM_EDIT_CLIP WM_USER + 234
+#define WM_ADD_TEMP_CLIP WM_USER + 235
 
 
 #if !defined(_BITSET_)

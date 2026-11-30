@@ -150,6 +150,7 @@ public:
 	int m_moveToGroupShortCut;
 	BOOL m_globalMoveToGroupShortCut;
 	CopyReasonEnum::CopyReason m_copyReason;
+	int m_tempExpireSeconds; // > 0 when this clip is a temporary copy, it is deleted this many seconds after it is saved
 
 	virtual CString Description() { return m_Desc; }
 	virtual void Description(CString csValue) { m_Desc = csValue; }

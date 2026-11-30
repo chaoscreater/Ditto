@@ -89,6 +89,8 @@ public:
 	CHotKey* m_pTextOnlyPaste;
 	CHotKey* m_pSaveClipboard;
 	CHotKey* m_pCopyAndSaveClipboard;
+	CHotKey* m_pTempCopy;
+	CHotKey* m_pCopyNoSave;
 
 	ExternalWindowTracker m_activeWnd;
 

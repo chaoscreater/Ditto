@@ -1604,6 +1604,7 @@ bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 		m_pToolTip->SetLogFont(&lf, FALSE);
 
 		m_pToolTip->SetClipData(_T(""));
+		m_pToolTip->SetNote(_T(""));
 		m_pToolTip->SetToolTipText(_T(""));
 		m_pToolTip->SetRTFText("");
 		bool bSetPlainText = false;
@@ -1612,7 +1613,7 @@ bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 
 		try
 		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, lDate, lastPasteDate, lDontAutoDelete, QuickPasteText, lShortCut, globalShortCut, stickyClipOrder, stickyClipGroupOrder, lParentID FROM Main WHERE lID = %d"), clipId);
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, lDate, lastPasteDate, lDontAutoDelete, QuickPasteText, lShortCut, globalShortCut, stickyClipOrder, stickyClipGroupOrder, lParentID, Notes FROM Main WHERE lID = %d"), clipId);
 			if (q.eof() == false)
 			{
 				CString clipData;
@@ -1675,6 +1676,8 @@ bool CQListCtrl::ShowFullDescription(bool bFromAuto, bool fromNextPrev)
 				}
 
 				m_pToolTip->SetClipData(clipData);
+
+				m_pToolTip->SetNote(q.getStringField(_T("Notes")));
 			}
 		}
 		CATCH_SQLITE_EXCEPTION

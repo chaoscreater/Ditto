@@ -77,6 +77,8 @@ BEGIN_MESSAGE_MAP(CToolTipEx, CWnd)
 	ON_UPDATE_COMMAND_UI(ID_FIRST_VIEWTEXT, &CToolTipEx::OnUpdateFirstViewtext)
 	ON_UPDATE_COMMAND_UI(ID_FIRST_VIEWRTF, &CToolTipEx::OnUpdateFirstViewrtf)
 	ON_UPDATE_COMMAND_UI(ID_FIRST_VIEWHTML, &CToolTipEx::OnUpdateFirstViewhtml)
+	ON_COMMAND(ID_FIRST_EDITNOTE, &CToolTipEx::OnFirstEditNote)
+	ON_CONTROL(STN_CLICKED, 5, &CToolTipEx::OnFirstEditNote)
 END_MESSAGE_MAP()
 
 
@@ -133,6 +135,10 @@ BOOL CToolTipEx::Create(CWnd *pParentWnd)
 	m_clipDataStatic.Create(_T("some text"), WS_CHILD | WS_VISIBLE | SS_SIMPLE, CRect(0, 0, 0, 0), this, 3);
 	m_folderPathStatic.Create(_T("some text"), WS_CHILD | WS_VISIBLE | SS_SIMPLE, CRect(0, 0, 0, 0), this, 4);
 
+	//Wraps onto more lines if the note is long, clicking it lets you edit the note
+	m_noteStatic.Create(_T(""), WS_CHILD | SS_LEFT | SS_NOPREFIX | SS_NOTIFY, CRect(0, 0, 0, 0), this, 5);
+	m_noteStatic.SetToggleCursor(true);
+
 	m_clipDataFont.CreateFont(-m_DittoWindow.m_dpi.Scale(11), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
 
 	m_Font.CreateFont(-m_DittoWindow.m_dpi.Scale(13), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
@@ -145,7 +151,11 @@ BOOL CToolTipEx::Create(CWnd *pParentWnd)
 	m_folderPathStatic.SetFont(&m_clipDataFont);
 	m_folderPathStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_folderPathStatic.SetTextColor(CGetSetOptions::m_Theme.DescriptionWindowText());
-	
+
+	m_noteStatic.SetFont(&m_clipDataFont);
+	m_noteStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
+	m_noteStatic.SetTextColor(CGetSetOptions::m_Theme.DescriptionWindowText());
+
 	m_saveWindowLockout = false;
 
     return TRUE;
@@ -243,6 +253,7 @@ BOOL CToolTipEx::Show(CPoint point)
 
 	m_clipDataStatic.SetWindowText(m_clipData);
 	m_folderPathStatic.SetWindowText(m_folderPath);
+	m_noteStatic.SetWindowText(GetNoteDisplayText());
 
 	if (m_DittoWindow.m_bMinimized)
 	{
@@ -349,6 +360,7 @@ BOOL CToolTipEx::Hide()
 	m_csRTF = "";
 	m_csText = "";
 	m_html = "";
+	m_note = "";
 	m_clipId = 0;
 	m_clipRow = -1;
 	m_searchText = _T("");
@@ -781,6 +793,10 @@ void CToolTipEx::MoveControls()
 		m_folderPathStatic.ShowWindow(SW_HIDE);
 	}
 
+	//A note the user added sits between the clip's text and the footer, it is hidden when there is no note
+	int noteHeight = CalcNoteHeight(cr.Width());
+	bottom += noteHeight;
+
 	cr.DeflateRect(0, 0, 0, bottom);
 
 	m_RichEdit.MoveWindow(cr);
@@ -790,17 +806,85 @@ void CToolTipEx::MoveControls()
 		m_browser.MoveWindow(cr);
 	}
 
-	m_optionsButton.MoveWindow(cr.left, cr.bottom + m_DittoWindow.m_dpi.Scale(3) + optionsExtra, m_DittoWindow.m_dpi.Scale(17), m_DittoWindow.m_dpi.Scale(17));
+	if (noteHeight > 0)
+	{
+		m_noteStatic.MoveWindow(cr.left + m_DittoWindow.m_dpi.Scale(4), cr.bottom + m_DittoWindow.m_dpi.Scale(3), cr.Width() - m_DittoWindow.m_dpi.Scale(8), noteHeight - m_DittoWindow.m_dpi.Scale(3));
+		m_noteStatic.ShowWindow(SW_SHOW);
+	}
+	else
+	{
+		m_noteStatic.ShowWindow(SW_HIDE);
+	}
 
-	m_clipDataStatic.MoveWindow(cr.left + m_DittoWindow.m_dpi.Scale(19), cr.bottom + m_DittoWindow.m_dpi.Scale(4), cr.Width() - cr.left + m_DittoWindow.m_dpi.Scale(19), m_DittoWindow.m_dpi.Scale(20));
+	int footerTop = cr.bottom + noteHeight;
 
-	m_folderPathStatic.MoveWindow(cr.left + m_DittoWindow.m_dpi.Scale(19), cr.bottom + m_DittoWindow.m_dpi.Scale(20), cr.Width() - cr.left + m_DittoWindow.m_dpi.Scale(19), m_DittoWindow.m_dpi.Scale(20));
+	m_optionsButton.MoveWindow(cr.left, footerTop + m_DittoWindow.m_dpi.Scale(3) + optionsExtra, m_DittoWindow.m_dpi.Scale(17), m_DittoWindow.m_dpi.Scale(17));
+
+	m_clipDataStatic.MoveWindow(cr.left + m_DittoWindow.m_dpi.Scale(19), footerTop + m_DittoWindow.m_dpi.Scale(4), cr.Width() - cr.left + m_DittoWindow.m_dpi.Scale(19), m_DittoWindow.m_dpi.Scale(20));
+
+	m_folderPathStatic.MoveWindow(cr.left + m_DittoWindow.m_dpi.Scale(19), footerTop + m_DittoWindow.m_dpi.Scale(20), cr.Width() - cr.left + m_DittoWindow.m_dpi.Scale(19), m_DittoWindow.m_dpi.Scale(20));
 
 	this->Invalidate();
 
 	if (m_saveWindowLockout == false)
 	{
 		SetTimer(SAVE_SIZE, 250, NULL);
+	}
+}
+
+// The text shown for the note, line breaks are changed so the static control shows them
+CString CToolTipEx::GetNoteDisplayText()
+{
+	if (m_note.IsEmpty())
+	{
+		return _T("");
+	}
+
+	CString text = m_note;
+	text.Replace(_T("\r\n"), _T("\n"));
+	text.Replace(_T("\n"), _T("\r\n"));
+
+	return theApp.m_Language.GetString(_T("NotePrefix"), _T("Note: ")) + text;
+}
+
+// How tall the note area needs to be to show the note (up to 5 lines), 0 when there is no note
+int CToolTipEx::CalcNoteHeight(int width)
+{
+	if (m_note.IsEmpty())
+	{
+		return 0;
+	}
+
+	int usableWidth = width - m_DittoWindow.m_dpi.Scale(8);
+	if (usableWidth < m_DittoWindow.m_dpi.Scale(40))
+	{
+		usableWidth = m_DittoWindow.m_dpi.Scale(40);
+	}
+
+	CClientDC dc(this);
+	CFont *pOldFont = dc.SelectObject(&m_clipDataFont);
+
+	TEXTMETRIC tm;
+	dc.GetTextMetrics(&tm);
+
+	CRect calc(0, 0, usableWidth, 0);
+	dc.DrawText(GetNoteDisplayText(), calc, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+
+	dc.SelectObject(pOldFont);
+
+	int maxHeight = tm.tmHeight * 5;
+	int textHeight = calc.Height() < maxHeight ? calc.Height() : maxHeight;
+
+	return textHeight + m_DittoWindow.m_dpi.Scale(6);
+}
+
+void CToolTipEx::OnFirstEditNote()
+{
+	if (m_pNotifyWnd != NULL &&
+		m_clipId > 0)
+	{
+		//The paste window shows the dialog and saves the note
+		m_pNotifyWnd->PostMessage(NM_EDIT_NOTE, (WPARAM)m_clipId, 0);
 	}
 }
 
@@ -1183,6 +1267,18 @@ void CToolTipEx::OnOptions()
 		GetCursorPos(&pp);
 
 		theApp.m_Language.UpdateRightClickMenu(cmSubMenu);
+
+		//Add Note / Edit Note goes at the top of the menu
+		CString noteMenuText = m_note.IsEmpty() ?
+			theApp.m_Language.GetString(_T("AddNote"), _T("Add Note...")) :
+			theApp.m_Language.GetString(_T("EditNote"), _T("Edit Note..."));
+		cmSubMenu->InsertMenu(0, MF_BYPOSITION | MF_STRING, ID_FIRST_EDITNOTE, noteMenuText);
+		cmSubMenu->InsertMenu(1, MF_BYPOSITION | MF_SEPARATOR);
+
+		if (m_clipId <= 0)
+		{
+			cmSubMenu->EnableMenuItem(ID_FIRST_EDITNOTE, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+		}
 
 		if(CGetSetOptions::GetRememberDescPos())
 			cmSubMenu->CheckMenuItem(ID_FIRST_REMEMBERWINDOWPOSITION, MF_CHECKED);

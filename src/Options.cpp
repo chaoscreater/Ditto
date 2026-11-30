@@ -1704,6 +1704,27 @@ BOOL CGetSetOptions::GetShowAllClipsInMainList()
 	return GetProfileLong("ShowAllClipsInMainList", TRUE);
 }
 
+int CGetSetOptions::GetTemporaryCopySeconds()
+{
+	int seconds = GetProfileLong("TemporaryCopySeconds", 60);
+	if (seconds < 1)
+	{
+		seconds = 1;
+	}
+
+	return seconds;
+}
+
+void CGetSetOptions::SetTemporaryCopySeconds(int seconds)
+{
+	if (seconds < 1)
+	{
+		seconds = 1;
+	}
+
+	SetProfileLong("TemporaryCopySeconds", seconds);
+}
+
 void CGetSetOptions::SetShowGroupTabs(BOOL bVal)
 {
 	m_bShowGroupTabs = bVal;
