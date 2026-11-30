@@ -1,0 +1,38 @@
+name: Test build
+
+# Build only: no signing, no installer, no publishing.
+# Runs when the group-tabs branch is pushed, or from the Actions tab.
+on:
+  push:
+    branches:
+      - group-tabs
+  workflow_dispatch:
+
+env:
+  SOLUTION_FILE_PATH: CP_Main_10.sln
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore ${{env.SOLUTION_FILE_PATH}}
+
+      - name: Build 64bit
+        run: msbuild CP_Main_10.sln /p:Configuration=Release /p:Platform=x64
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ditto-group-tabs
+          retention-days: 7
+          path: |
+            Release64\Ditto.exe
+            Release64\ICU_Loader.dll
+            Release64\Addins\DittoUtil.dll
