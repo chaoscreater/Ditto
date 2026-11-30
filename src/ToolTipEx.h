@@ -119,6 +119,7 @@ protected:
 	void ApplyWordWrap();
 	void SaveWindowSize();
 	CString GetNoteDisplayText();
+	COLORREF GetNoteColor();
 	int CalcNoteHeight(int width);
 	CString m_mouseDownOnLink;
 

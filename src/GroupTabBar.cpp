@@ -28,7 +28,10 @@ CGroupTabBar::CGroupTabBar() :
 	m_selectedID(GROUP_TAB_NONE),
 	m_hotIndex(HIT_NONE),
 	m_pressedIndex(HIT_NONE),
-	m_trackingMouse(false)
+	m_trackingMouse(false),
+	m_pressPoint(0, 0),
+	m_dragging(false),
+	m_dragSlot(-1)
 {
 	m_overflowRect.SetRectEmpty();
 }
@@ -45,6 +48,7 @@ BEGIN_MESSAGE_MAP(CGroupTabBar, CWnd)
 	ON_WM_LBUTTONUP()
 	ON_WM_MOUSEMOVE()
 	ON_WM_MOUSELEAVE()
+	ON_WM_CAPTURECHANGED()
 	ON_WM_SETCURSOR()
 END_MESSAGE_MAP()
 
@@ -81,6 +85,8 @@ bool CGroupTabBar::SetTabs(const std::vector<CGroupTabItem> &tabs)
 	m_layoutDirty = true;
 	m_hotIndex = HIT_NONE;
 	m_pressedIndex = HIT_NONE;
+	m_dragging = false;
+	m_dragSlot = -1;
 
 	if (m_hWnd != NULL)
 	{
@@ -88,6 +94,17 @@ bool CGroupTabBar::SetTabs(const std::vector<CGroupTabItem> &tabs)
 	}
 
 	return true;
+}
+
+std::vector<int> CGroupTabBar::GetTabIDs() const
+{
+	std::vector<int> ids;
+	for (size_t i = 0; i < m_tabs.size(); i++)
+	{
+		ids.push_back(m_tabs[i].m_id);
+	}
+
+	return ids;
 }
 
 void CGroupTabBar::SetSelectedID(int id)
@@ -307,6 +324,77 @@ void CGroupTabBar::NotifySelected(int id)
 	}
 }
 
+void CGroupTabBar::NotifyOrderChanged()
+{
+	CWnd *pParent = GetParent();
+	if (pParent != NULL)
+	{
+		pParent->PostMessage(NM_GROUP_TAB_ORDER_CHANGED, 0, 0);
+	}
+}
+
+int CGroupTabBar::CalcDropSlot(CPoint point) const
+{
+	int hit = HitTest(point);
+
+	if (hit == 0)
+	{
+		// Over History, which always stays first: drop straight after it
+		return 1;
+	}
+
+	if (hit > 0)
+	{
+		// Left half of a tab drops before it, right half drops after it
+		return (point.x < m_rects[hit].CenterPoint().x) ? hit : hit + 1;
+	}
+
+	if (hit == HIT_NONE)
+	{
+		// Past the last tab on a row that is not full: drop after that tab
+		int last = -1;
+		for (int i = 0; i < m_overflowFrom && i < (int)m_rects.size(); i++)
+		{
+			if (m_rects[i].top <= point.y && point.y < m_rects[i].bottom)
+			{
+				last = i;
+			}
+		}
+
+		if (last >= 0 && point.x >= m_rects[last].right)
+		{
+			return last + 1;
+		}
+	}
+
+	return -1;
+}
+
+// Moves the tab at from into the gap slot (a gap number from CalcDropSlot). Returns false if nothing moved.
+bool CGroupTabBar::MoveTab(int from, int slot)
+{
+	// History (index 0) never moves and nothing can go before it
+	if (from < 1 || from >= (int)m_tabs.size() || slot < 1 || slot > (int)m_tabs.size())
+	{
+		return false;
+	}
+
+	int to = (slot > from) ? slot - 1 : slot;
+	if (to == from)
+	{
+		return false;
+	}
+
+	CGroupTabItem item = m_tabs[from];
+	m_tabs.erase(m_tabs.begin() + from);
+	m_tabs.insert(m_tabs.begin() + to, item);
+
+	m_naturalWidths.clear();
+	m_layoutDirty = true;
+
+	return true;
+}
+
 void CGroupTabBar::ShowOverflowMenu()
 {
 	CMenu menu;
@@ -399,8 +487,17 @@ void CGroupTabBar::OnPaint()
 		bool selected = (m_tabs[i].m_id == m_selectedID);
 		bool hot = (i == m_hotIndex);
 
-		memDC.FillSolidRect(tabRect, selected ? selectedBg : (hot ? hotBg : idleBg));
-		memDC.SetTextColor(selected ? selectedText : textColor);
+		if (m_dragging && i == m_pressedIndex)
+		{
+			// The tab being dragged is drawn faded so it is clear it is being moved
+			memDC.FillSolidRect(tabRect, BlendColor(barBg, idleBg, 50));
+			memDC.SetTextColor(BlendColor(barBg, textColor, 50));
+		}
+		else
+		{
+			memDC.FillSolidRect(tabRect, selected ? selectedBg : (hot ? hotBg : idleBg));
+			memDC.SetTextColor(selected ? selectedText : textColor);
+		}
 
 		CRect textRect = tabRect;
 		textRect.DeflateRect(textPadding, 0);
@@ -446,6 +543,37 @@ void CGroupTabBar::OnPaint()
 		memDC.SelectObject(pOldBrush);
 	}
 
+	// While dragging, a vertical line shows where the tab will land
+	if (m_dragging && m_dragSlot >= 1 && m_dragSlot != m_pressedIndex && m_dragSlot != m_pressedIndex + 1)
+	{
+		CRect lineRect;
+		bool haveLine = false;
+
+		if (m_dragSlot < m_overflowFrom && m_dragSlot < (int)m_rects.size() && m_rects[m_dragSlot].IsRectEmpty() == FALSE)
+		{
+			lineRect = m_rects[m_dragSlot];
+			lineRect.right = lineRect.left;
+			haveLine = true;
+		}
+		else if (m_dragSlot - 1 < (int)m_rects.size() && m_rects[m_dragSlot - 1].IsRectEmpty() == FALSE)
+		{
+			lineRect = m_rects[m_dragSlot - 1];
+			lineRect.left = lineRect.right;
+			haveLine = true;
+		}
+
+		if (haveLine)
+		{
+			int lineWidth = Scale(3);
+			lineRect.top += 2;
+			lineRect.bottom -= 2;
+			lineRect.left -= lineWidth / 2;
+			lineRect.right = lineRect.left + lineWidth;
+
+			memDC.FillSolidRect(lineRect, textColor);
+		}
+	}
+
 	memDC.SelectObject(pOldFont);
 
 	dc.BitBlt(0, 0, client.Width(), client.Height(), &memDC, 0, 0, SRCCOPY);
@@ -455,6 +583,35 @@ void CGroupTabBar::OnPaint()
 
 void CGroupTabBar::OnMouseMove(UINT nFlags, CPoint point)
 {
+	// Start dragging once the mouse has moved a little with the button held down on a group tab
+	if (m_dragging == false &&
+		m_pressedIndex > 0 &&
+		GetCapture() == this &&
+		(nFlags & MK_LBUTTON))
+	{
+		if (abs(point.x - m_pressPoint.x) >= ::GetSystemMetrics(SM_CXDRAG) ||
+			abs(point.y - m_pressPoint.y) >= ::GetSystemMetrics(SM_CYDRAG))
+		{
+			m_dragging = true;
+			m_dragSlot = m_pressedIndex;
+			m_hotIndex = HIT_NONE;
+			Invalidate(FALSE);
+		}
+	}
+
+	if (m_dragging)
+	{
+		int slot = CalcDropSlot(point);
+		if (slot >= 1 && slot != m_dragSlot)
+		{
+			m_dragSlot = slot;
+			Invalidate(FALSE);
+		}
+
+		CWnd::OnMouseMove(nFlags, point);
+		return;
+	}
+
 	int hit = HitTest(point);
 	if (hit != m_hotIndex)
 	{
@@ -487,6 +644,12 @@ void CGroupTabBar::OnMouseLeave()
 
 BOOL CGroupTabBar::OnSetCursor(CWnd *pWnd, UINT nHitTest, UINT message)
 {
+	if (nHitTest == HTCLIENT && m_dragging)
+	{
+		::SetCursor(::LoadCursor(NULL, IDC_SIZEALL));
+		return TRUE;
+	}
+
 	if (nHitTest == HTCLIENT)
 	{
 		CPoint point;
@@ -506,6 +669,10 @@ BOOL CGroupTabBar::OnSetCursor(CWnd *pWnd, UINT nHitTest, UINT message)
 void CGroupTabBar::OnLButtonDown(UINT nFlags, CPoint point)
 {
 	m_pressedIndex = HitTest(point);
+	m_pressPoint = point;
+	m_dragging = false;
+	m_dragSlot = -1;
+
 	if (m_pressedIndex != HIT_NONE)
 	{
 		SetCapture();
@@ -514,15 +681,51 @@ void CGroupTabBar::OnLButtonDown(UINT nFlags, CPoint point)
 	CWnd::OnLButtonDown(nFlags, point);
 }
 
+// If something else takes the mouse while a tab is being dragged, the drag is cancelled and the tab stays where it was
+void CGroupTabBar::OnCaptureChanged(CWnd *pWnd)
+{
+	if (m_dragging)
+	{
+		m_dragging = false;
+		m_dragSlot = -1;
+		m_pressedIndex = HIT_NONE;
+		Invalidate(FALSE);
+	}
+
+	CWnd::OnCaptureChanged(pWnd);
+}
+
 void CGroupTabBar::OnLButtonUp(UINT nFlags, CPoint point)
 {
+	int pressed = m_pressedIndex;
+	bool wasDragging = m_dragging;
+	int dragSlot = m_dragSlot;
+
+	// Clear the drag state first so releasing the mouse capture below does not count as a cancelled drag
+	m_pressedIndex = HIT_NONE;
+	m_dragging = false;
+	m_dragSlot = -1;
+
 	if (GetCapture() == this)
 	{
 		::ReleaseCapture();
 	}
 
-	int pressed = m_pressedIndex;
-	m_pressedIndex = HIT_NONE;
+	if (wasDragging)
+	{
+		// The tab was dragged, so this is a move and not a click
+		m_hotIndex = HIT_NONE;
+
+		if (MoveTab(pressed, dragSlot))
+		{
+			NotifyOrderChanged();
+		}
+
+		Invalidate(FALSE);
+
+		CWnd::OnLButtonUp(nFlags, point);
+		return;
+	}
 
 	int hit = HitTest(point);
 	if (pressed != HIT_NONE && hit == pressed)

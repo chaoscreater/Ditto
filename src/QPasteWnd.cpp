@@ -210,6 +210,7 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_COMMAND(ID_MENU_NEWGROUPSELECTION, OnMenuNewGroupSelection)
 	ON_MESSAGE(NM_GROUP_TREE_MESSAGE, OnGroupTreeMessage)
 	ON_MESSAGE(NM_GROUP_TAB_SELECTED, OnGroupTabSelected)
+	ON_MESSAGE(NM_GROUP_TAB_ORDER_CHANGED, OnGroupTabOrderChanged)
 	ON_MESSAGE(NM_EDIT_NOTE, OnEditNote)
 	ON_COMMAND(ID_MENU_SHOWGROUPTABS, OnMenuShowGroupTabs)
 	ON_COMMAND(ID_BACK_BUTTON, OnBackButton)
@@ -5997,7 +5998,7 @@ void CQPasteWnd::OnGetToolTipText(NMHDR* pNMHDR, LRESULT* pResult)
 		CString clipData = _T("");
 
 		int id = m_lstHeader.GetItemData(pInfo->lItem);
-		CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, mText, lDate, lShortCut, clipOrder, clipGroupOrder, stickyClipOrder, stickyClipGroupOrder, lDontAutoDelete, QuickPasteText, lastPasteDate, globalShortCut, lParentID FROM Main WHERE lID = %d"), id);
+		CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, mText, lDate, lShortCut, clipOrder, clipGroupOrder, stickyClipOrder, stickyClipGroupOrder, lDontAutoDelete, QuickPasteText, lastPasteDate, globalShortCut, lParentID, Notes FROM Main WHERE lID = %d"), id);
 		if (q.eof() == false)
 		{
 			CString clipText = q.getStringField(1);
@@ -6021,6 +6022,26 @@ void CQPasteWnd::OnGetToolTipText(NMHDR* pNMHDR, LRESULT* pResult)
 				q.getFloatField(_T("clipOrder")), q.getFloatField(_T("clipGroupOrder")),
 				q.getFloatField(_T("stickyClipOrder")), q.getFloatField(_T("stickyClipGroupOrder")));
 #endif 
+
+			// the note goes above the database id
+			CString csNote = q.getStringField(_T("Notes"));
+			csNote.Trim();
+			if (csNote.IsEmpty() == FALSE)
+			{
+				csNote.Replace(_T("\r\n"), _T("\n"));
+				csNote.Replace(_T("\n"), _T("\r\n"));
+
+				// The tooltip only has a little room for extra info, so a long note is cut short
+				// (the whole note is always shown in the description window)
+				if (csNote.GetLength() > 120)
+				{
+					csNote = csNote.Left(120) + _T("...");
+				}
+
+				clipData += _T("\r\n");
+				clipData += theApp.m_Language.GetString(_T("NotePrefix"), _T("Note: "));
+				clipData += csNote;
+			}
 
 			clipData += StrF(_T("\r\nDatabase ID: %d"), q.getIntField(_T("lID")));
 
@@ -6318,6 +6339,8 @@ void CQPasteWnd::UpdateGroupTabs(bool reload)
 		std::vector<CGroupTabItem> tabs;
 		tabs.push_back(CGroupTabItem(-1, theApp.m_Language.GetString(_T("GroupTabHistory"), _T("History"))));
 
+		std::vector<CGroupTabItem> groups;
+
 		try
 		{
 			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, mText FROM Main WHERE bIsGroup = 1 AND lParentID = -1 ORDER BY lID ASC"));
@@ -6329,12 +6352,36 @@ void CQPasteWnd::UpdateGroupTabs(bool reload)
 				name.Replace(_T("\t"), _T(" "));
 				name.Trim();
 
-				tabs.push_back(CGroupTabItem(q.getIntField(_T("lID")), name));
+				groups.push_back(CGroupTabItem(q.getIntField(_T("lID")), name));
 
 				q.nextRow();
 			}
 		}
 		CATCH_SQLITE_EXCEPTION
+
+		// Put the groups in the order the user dragged them into. Groups that are not in the saved
+		// order yet (e.g. new ones) go on the end, oldest first.
+		CString savedOrder = CGetSetOptions::GetGroupTabOrder();
+		int orderPos = 0;
+		CString orderToken = savedOrder.Tokenize(_T(","), orderPos);
+		while (orderToken.IsEmpty() == FALSE)
+		{
+			int groupId = _ttoi(orderToken);
+
+			for (size_t i = 0; i < groups.size(); i++)
+			{
+				if (groups[i].m_id == groupId)
+				{
+					tabs.push_back(groups[i]);
+					groups.erase(groups.begin() + i);
+					break;
+				}
+			}
+
+			orderToken = savedOrder.Tokenize(_T(","), orderPos);
+		}
+
+		tabs.insert(tabs.end(), groups.begin(), groups.end());
 
 		layoutChanged = m_groupTabs.SetTabs(tabs);
 	}
@@ -6510,6 +6557,34 @@ LRESULT CQPasteWnd::OnGroupTabSelected(WPARAM wParam, LPARAM lParam)
 
 	m_lstHeader.SetListPos(0);
 	m_lstHeader.SetFocus();
+
+	return TRUE;
+}
+
+// The user dragged a tab to a new position, so remember the new order
+LRESULT CQPasteWnd::OnGroupTabOrderChanged(WPARAM wParam, LPARAM lParam)
+{
+	CString order;
+
+	std::vector<int> ids = m_groupTabs.GetTabIDs();
+	for (size_t i = 0; i < ids.size(); i++)
+	{
+		// History (-1) is always first and is not saved
+		if (ids[i] > 0)
+		{
+			if (order.IsEmpty() == FALSE)
+			{
+				order += _T(",");
+			}
+
+			order += StrF(_T("%d"), ids[i]);
+		}
+	}
+
+	CGetSetOptions::SetGroupTabOrder(order);
+
+	// Tabs have different widths, so a new order can change how many rows are needed
+	MoveControls();
 
 	return TRUE;
 }

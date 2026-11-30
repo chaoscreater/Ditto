@@ -315,6 +315,9 @@ public:
 	static BOOL		m_bShowGroupTabs;
 	static void		SetShowGroupTabs(BOOL bVal);
 	static BOOL		GetShowGroupTabs();
+	// The order of the group tabs as a comma separated list of group ids, e.g. "12,7,30"
+	static CString	GetGroupTabOrder();
+	static void		SetGroupTabOrder(CString csOrder);
 
 	static void		SetExtraNetworkPassword(CString csPassword);
 	static CString	GetExtraNetworkPassword(bool bFillArray);

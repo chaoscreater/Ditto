@@ -454,6 +454,7 @@ protected:
 	afx_msg LRESULT OnReloadClipInUI(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnGroupTreeMessage(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnGroupTabSelected(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnGroupTabOrderChanged(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnEditNote(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnMenuShowGroupTabs();
     afx_msg LRESULT OnFillRestOfList(WPARAM wParam, LPARAM lParam);

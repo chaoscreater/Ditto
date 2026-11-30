@@ -7,6 +7,10 @@
 // wParam = group id (-1 = History, the list with no group)
 #define NM_GROUP_TAB_SELECTED	(WM_USER + 0x132)
 
+// Posted to the parent window after the user drags a tab to a new position.
+// Call GetTabIDs() to read the new order.
+#define NM_GROUP_TAB_ORDER_CHANGED	(WM_USER + 0x134)
+
 // Pass to SetSelectedID when no tab should look selected (e.g. while showing starred clips)
 #define GROUP_TAB_NONE			-2
 
@@ -25,6 +29,7 @@ public:
 // A row of clickable tabs, one per group, drawn with the current Ditto theme.
 // If the tabs do not fit on one row they wrap onto more rows (up to MAX_ROWS).
 // Tabs that still do not fit are listed in a drop down menu on the last row.
+// Tabs can be dragged to change their order. The first tab (History) stays where it is.
 class CGroupTabBar : public CWnd
 {
 public:
@@ -41,6 +46,9 @@ public:
 
 	int GetSelectedID() const { return m_selectedID; }
 	int GetTabCount() const { return (int)m_tabs.size(); }
+
+	// The ids of the tabs in the order they are shown
+	std::vector<int> GetTabIDs() const;
 
 	// Height in pixels needed to show all the tabs when the bar is the given width
 	int CalcHeight(int width);
@@ -61,6 +69,11 @@ protected:
 	void NotifySelected(int id);
 	CFont *GetDrawFont();
 
+	// Which gap a dragged tab would drop into (1 = straight after History), or -1 if the cursor is not over the tabs
+	int CalcDropSlot(CPoint point) const;
+	bool MoveTab(int from, int slot);
+	void NotifyOrderChanged();
+
 	CDPI *m_pDpi;
 	CFont *m_pFont;
 
@@ -78,6 +91,11 @@ protected:
 	int m_pressedIndex;
 	bool m_trackingMouse;
 
+	// Drag and drop reordering
+	CPoint m_pressPoint;
+	bool m_dragging;
+	int m_dragSlot;
+
 protected:
 	afx_msg void OnPaint();
 	afx_msg BOOL OnEraseBkgnd(CDC *pDC);
@@ -86,6 +104,7 @@ protected:
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
 	afx_msg void OnMouseLeave();
+	afx_msg void OnCaptureChanged(CWnd *pWnd);
 	afx_msg BOOL OnSetCursor(CWnd *pWnd, UINT nHitTest, UINT message);
 	DECLARE_MESSAGE_MAP()
 };

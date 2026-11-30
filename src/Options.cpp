@@ -1736,6 +1736,16 @@ BOOL CGetSetOptions::GetShowGroupTabs()
 	return GetProfileLong("ShowGroupTabs", TRUE);
 }
 
+CString CGetSetOptions::GetGroupTabOrder()
+{
+	return GetProfileString(_T("GroupTabOrder"), _T(""));
+}
+
+void CGetSetOptions::SetGroupTabOrder(CString csOrder)
+{
+	SetProfileString(_T("GroupTabOrder"), csOrder);
+}
+
 long CGetSetOptions::GetMaxClipSizeInBytes()
 {
 	return GetProfileLong("MaxClipSizeInBytes", 0);

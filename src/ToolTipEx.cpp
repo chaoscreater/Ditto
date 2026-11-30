@@ -154,7 +154,7 @@ BOOL CToolTipEx::Create(CWnd *pParentWnd)
 
 	m_noteStatic.SetFont(&m_clipDataFont);
 	m_noteStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
-	m_noteStatic.SetTextColor(CGetSetOptions::m_Theme.DescriptionWindowText());
+	m_noteStatic.SetTextColor(GetNoteColor());
 
 	m_saveWindowLockout = false;
 
@@ -845,6 +845,21 @@ CString CToolTipEx::GetNoteDisplayText()
 	text.Replace(_T("\n"), _T("\r\n"));
 
 	return theApp.m_Language.GetString(_T("NotePrefix"), _T("Note: ")) + text;
+}
+
+// The note is drawn in an amber colour so it stands out from the normal text.
+// A darker amber is used on light backgrounds and a lighter one on dark backgrounds so it stays readable.
+COLORREF CToolTipEx::GetNoteColor()
+{
+	COLORREF bg = CGetSetOptions::m_Theme.DescriptionWindowBG();
+
+	int brightness = (GetRValue(bg) * 299 + GetGValue(bg) * 587 + GetBValue(bg) * 114) / 1000;
+	if (brightness < 128)
+	{
+		return RGB(255, 196, 80);
+	}
+
+	return RGB(176, 92, 0);
 }
 
 // How tall the note area needs to be to show the note (up to 5 lines), 0 when there is no note
@@ -1590,6 +1605,10 @@ LRESULT CToolTipEx::OnDpiChanged(WPARAM wParam, LPARAM lParam)
 	m_folderPathStatic.SetFont(&m_clipDataFont);
 	m_folderPathStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_folderPathStatic.SetTextColor(RGB(80, 80, 80));
+
+	m_noteStatic.SetFont(&m_clipDataFont);
+	m_noteStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
+	m_noteStatic.SetTextColor(GetNoteColor());
 
 	LOGFONT lf;
 	m_Font.GetLogFont(&lf);
