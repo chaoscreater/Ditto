@@ -1,7 +1,9 @@
 #pragma once
 
 #include <vector>
+#include <functional>
 #include "DPI.h"
+#include "ClipDropTarget.h"
 
 // Posted to the parent window when the user clicks a tab.
 // wParam = group id (-1 = History, the list with no group)
@@ -30,6 +32,7 @@ public:
 // If the tabs do not fit on one row they wrap onto more rows (up to MAX_ROWS).
 // Tabs that still do not fit are listed in a drop down menu on the last row.
 // Tabs can be dragged to change their order. The first tab (History) stays where it is.
+// Clips dragged out of the Ditto list can be dropped on a tab to move them into that group.
 class CGroupTabBar : public CWnd
 {
 public:
@@ -49,6 +52,10 @@ public:
 
 	// The ids of the tabs in the order they are shown
 	std::vector<int> GetTabIDs() const;
+
+	// canDrop(groupId) says whether the clips being dragged can be dropped on that group's tab.
+	// onDrop(groupId) is called when they are dropped, it returns true if it moved them.
+	void SetClipDropHandler(std::function<bool(int)> canDrop, std::function<bool(int)> onDrop);
 
 	// Height in pixels needed to show all the tabs when the bar is the given width
 	int CalcHeight(int width);
@@ -74,6 +81,10 @@ protected:
 	bool MoveTab(int from, int slot);
 	void NotifyOrderChanged();
 
+	DROPEFFECT OnClipDragOver(CPoint point);
+	BOOL OnClipDrop(CPoint point);
+	void ClearDropHighlight();
+
 	CDPI *m_pDpi;
 	CFont *m_pFont;
 
@@ -95,6 +106,12 @@ protected:
 	CPoint m_pressPoint;
 	bool m_dragging;
 	int m_dragSlot;
+
+	// Dropping clips onto a tab
+	CClipDropTarget m_dropTarget;
+	std::function<bool(int)> m_canDropOnTab;
+	std::function<bool(int)> m_onDropOnTab;
+	int m_dropIndex;
 
 protected:
 	afx_msg void OnPaint();

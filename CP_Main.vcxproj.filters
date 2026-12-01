@@ -685,6 +685,9 @@
     <ClInclude Include="src\GroupTabBar.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\ClipDropTarget.h">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\ClipNote.h">
       <Filter>src</Filter>
     </ClInclude>

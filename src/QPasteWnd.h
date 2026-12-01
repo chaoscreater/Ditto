@@ -5,6 +5,7 @@
 #include "WndEx.h"
 #include "GroupStatic.h"
 #include "GroupTabBar.h"
+#include "ClipDropTarget.h"
 #include "GroupTree.h"
 #include "AlphaBlend.h"
 #include "Sqlite\CppSQLite3.h"
@@ -177,6 +178,17 @@ public:
 	CCustomFriendsHelper m_customFriendsHelper;
 	bool m_noSearchResults;
 	bool m_bShowStarredClips;
+
+	// Dragging clips out of the list and dropping them on a group (a group tab or a group row)
+	CClipDropTarget m_listDropTarget;
+	CClipIDs m_dragClipIDs;
+	bool m_draggingClips;
+	bool m_refreshAfterDrag;
+	bool CanDropClipsOnGroup(int groupId);
+	bool DropClipsOnGroup(int groupId);
+	int GetGroupAtListPoint(CPoint point, int &row);
+	DROPEFFECT OnListClipDragOver(CPoint point);
+	BOOL OnListClipDrop(CPoint point);
 	CAccel m_timerAction;
 	__int64 m_lastDbWrite;
 	bool m_pendingRefresh;

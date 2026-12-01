@@ -158,6 +158,9 @@ public:
 
 	void SetSearchText(CString text);
 
+	// Lights up a row while clips are being dragged over it, -1 turns it off
+	void SetDropHighlightRow(int row);
+
 	void SetDpiInfo(CDPI *dpi);
 
 	void CreateSmallFont();
@@ -202,6 +205,7 @@ protected:
 	CAccels *m_pToolTipActions;
 	CRichEditCtrlEx m_rtfFormater;
 	CDPI *m_windowDpi;
+	int m_dropHighlightRow;
 
 
 	// Generated message map functions

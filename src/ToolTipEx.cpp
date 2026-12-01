@@ -18,6 +18,9 @@
 #define TIMER_BUTTON_UP 3
 #define TIMER_AUTO_MAX		4
 
+// Height in pixels (before DPI scaling) of the text used for the note
+#define NOTE_FONT_SIZE		16
+
 /////////////////////////////////////////////////////////////////////////////
 // CToolTipEx
 
@@ -38,6 +41,7 @@ CToolTipEx::~CToolTipEx()
 {
     m_Font.DeleteObject();
 	m_clipDataFont.DeleteObject();
+	m_noteFont.DeleteObject();
 }
 
 BEGIN_MESSAGE_MAP(CToolTipEx, CWnd)
@@ -141,6 +145,9 @@ BOOL CToolTipEx::Create(CWnd *pParentWnd)
 
 	m_clipDataFont.CreateFont(-m_DittoWindow.m_dpi.Scale(11), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
 
+	// The note is easier to read than the small info text under it
+	m_noteFont.CreateFont(-m_DittoWindow.m_dpi.Scale(NOTE_FONT_SIZE), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
+
 	m_Font.CreateFont(-m_DittoWindow.m_dpi.Scale(13), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
 	m_fontHeight = -13;
 
@@ -152,7 +159,7 @@ BOOL CToolTipEx::Create(CWnd *pParentWnd)
 	m_folderPathStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_folderPathStatic.SetTextColor(CGetSetOptions::m_Theme.DescriptionWindowText());
 
-	m_noteStatic.SetFont(&m_clipDataFont);
+	m_noteStatic.SetFont(&m_noteFont);
 	m_noteStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_noteStatic.SetTextColor(GetNoteColor());
 
@@ -877,7 +884,7 @@ int CToolTipEx::CalcNoteHeight(int width)
 	}
 
 	CClientDC dc(this);
-	CFont *pOldFont = dc.SelectObject(&m_clipDataFont);
+	CFont *pOldFont = dc.SelectObject(&m_noteFont);
 
 	TEXTMETRIC tm;
 	dc.GetTextMetrics(&tm);
@@ -1606,7 +1613,10 @@ LRESULT CToolTipEx::OnDpiChanged(WPARAM wParam, LPARAM lParam)
 	m_folderPathStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_folderPathStatic.SetTextColor(RGB(80, 80, 80));
 
-	m_noteStatic.SetFont(&m_clipDataFont);
+	m_noteFont.DeleteObject();
+	m_noteFont.CreateFont(-m_DittoWindow.m_dpi.Scale(NOTE_FONT_SIZE), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 3, 2, 1, 34, _T("Segoe UI"));
+
+	m_noteStatic.SetFont(&m_noteFont);
 	m_noteStatic.SetBkColor(CGetSetOptions::m_Theme.DescriptionWindowBG());
 	m_noteStatic.SetTextColor(GetNoteColor());
 

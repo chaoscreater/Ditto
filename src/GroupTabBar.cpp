@@ -31,7 +31,8 @@ CGroupTabBar::CGroupTabBar() :
 	m_trackingMouse(false),
 	m_pressPoint(0, 0),
 	m_dragging(false),
-	m_dragSlot(-1)
+	m_dragSlot(-1),
+	m_dropIndex(HIT_NONE)
 {
 	m_overflowRect.SetRectEmpty();
 }
@@ -58,7 +59,69 @@ BOOL CGroupTabBar::Create(CWnd *pParent, UINT nID, CDPI *pDpi)
 
 	CString className = AfxRegisterWndClass(0, ::LoadCursor(NULL, IDC_ARROW), NULL, NULL);
 
-	return CWnd::Create(className, _T(""), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, CRect(0, 0, 0, 0), pParent, nID);
+	BOOL created = CWnd::Create(className, _T(""), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, CRect(0, 0, 0, 0), pParent, nID);
+	if (created)
+	{
+		m_dropTarget.m_onOver = [this](CPoint point) { return OnClipDragOver(point); };
+		m_dropTarget.m_onLeave = [this]() { ClearDropHighlight(); };
+		m_dropTarget.m_onDrop = [this](CPoint point) { return OnClipDrop(point); };
+		m_dropTarget.Register(this);
+	}
+
+	return created;
+}
+
+void CGroupTabBar::SetClipDropHandler(std::function<bool(int)> canDrop, std::function<bool(int)> onDrop)
+{
+	m_canDropOnTab = canDrop;
+	m_onDropOnTab = onDrop;
+}
+
+void CGroupTabBar::ClearDropHighlight()
+{
+	if (m_dropIndex != HIT_NONE)
+	{
+		m_dropIndex = HIT_NONE;
+
+		if (m_hWnd != NULL)
+		{
+			Invalidate(FALSE);
+			UpdateWindow();
+		}
+	}
+}
+
+// Clips are being dragged over the bar. The tab under the mouse lights up if the clips can be dropped on it.
+DROPEFFECT CGroupTabBar::OnClipDragOver(CPoint point)
+{
+	int hit = HitTest(point);
+	int newIndex = HIT_NONE;
+
+	if (hit >= 0 && hit < (int)m_tabs.size() && m_canDropOnTab && m_canDropOnTab(m_tabs[hit].m_id))
+	{
+		newIndex = hit;
+	}
+
+	if (newIndex != m_dropIndex)
+	{
+		m_dropIndex = newIndex;
+		Invalidate(FALSE);
+		UpdateWindow();
+	}
+
+	return (newIndex != HIT_NONE) ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+}
+
+BOOL CGroupTabBar::OnClipDrop(CPoint point)
+{
+	int hit = HitTest(point);
+
+	if (hit >= 0 && hit < (int)m_tabs.size() && m_canDropOnTab && m_onDropOnTab && m_canDropOnTab(m_tabs[hit].m_id))
+	{
+		return m_onDropOnTab(m_tabs[hit].m_id) ? TRUE : FALSE;
+	}
+
+	return FALSE;
 }
 
 void CGroupTabBar::SetTabFont(CFont *pFont)
@@ -87,6 +150,7 @@ bool CGroupTabBar::SetTabs(const std::vector<CGroupTabItem> &tabs)
 	m_pressedIndex = HIT_NONE;
 	m_dragging = false;
 	m_dragSlot = -1;
+	m_dropIndex = HIT_NONE;
 
 	if (m_hWnd != NULL)
 	{
@@ -487,7 +551,13 @@ void CGroupTabBar::OnPaint()
 		bool selected = (m_tabs[i].m_id == m_selectedID);
 		bool hot = (i == m_hotIndex);
 
-		if (m_dragging && i == m_pressedIndex)
+		if (i == m_dropIndex)
+		{
+			// Clips are being dragged over this tab and can be dropped on it
+			memDC.FillSolidRect(tabRect, selectedBg);
+			memDC.SetTextColor(selectedText);
+		}
+		else if (m_dragging && i == m_pressedIndex)
 		{
 			// The tab being dragged is drawn faded so it is clear it is being moved
 			memDC.FillSolidRect(tabRect, BlendColor(barBg, idleBg, 50));

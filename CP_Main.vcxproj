@@ -860,6 +860,7 @@
     <ClInclude Include="src\GroupName.h" />
     <ClInclude Include="src\GroupStatic.h" />
     <ClInclude Include="src\GroupTabBar.h" />
+    <ClInclude Include="src\ClipDropTarget.h" />
     <ClInclude Include="src\ClipNote.h" />
     <ClInclude Include="src\GroupTree.h" />
     <ClInclude Include="src\HListBox.h" />

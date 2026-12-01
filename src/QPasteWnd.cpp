@@ -90,6 +90,8 @@ CQPasteWnd::CQPasteWnd()
 	m_lastDbWrite = 0;
 	m_pendingRefresh = false;
 	m_lastNonActiveMouseMove = 0;
+	m_draggingClips = false;
+	m_refreshAfterDrag = false;
 }
 
 CQPasteWnd::~CQPasteWnd()
@@ -488,6 +490,16 @@ int CQPasteWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	m_groupTabs.Create(this, ID_GROUP_TABS, &m_DittoWindow.m_dpi);
 	m_groupTabs.ShowWindow(SW_HIDE);
+
+	// Clips dragged out of the list can be dropped on a group tab or on a group row in the list
+	m_groupTabs.SetClipDropHandler(
+		[this](int groupId) { return CanDropClipsOnGroup(groupId); },
+		[this](int groupId) { return DropClipsOnGroup(groupId); });
+
+	m_listDropTarget.m_onOver = [this](CPoint point) { return OnListClipDragOver(point); };
+	m_listDropTarget.m_onLeave = [this]() { m_lstHeader.SetDropHighlightRow(-1); };
+	m_listDropTarget.m_onDrop = [this](CPoint point) { return OnListClipDrop(point); };
+	m_listDropTarget.Register(&m_lstHeader);
 
 	//Set the z-order
 	m_lstHeader.SetWindowPos(this, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
@@ -5684,12 +5696,27 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 		clips.Add(m_lstHeader.GetItemData(pLV->iItem));
 	}
 
+	// Remember which clips are being dragged so they can be dropped on a group tab or a group row
+	m_dragClipIDs.Copy(clips);
+	m_draggingClips = true;
+	m_refreshAfterDrag = false;
+
 	this->SetTimer(TIMER_DRAG_HIDE_WINDOW, 500, NULL);
 
 	paste.DoDrag();
 
 	KillTimer(TIMER_DRAG_HIDE_WINDOW);
 
+	m_draggingClips = false;
+	m_dragClipIDs.RemoveAll();
+	m_lstHeader.SetDropHighlightRow(-1);
+
+	// The clips were dropped on a group and moved, so the list needs to be filled again
+	if (m_refreshAfterDrag)
+	{
+		m_refreshAfterDrag = false;
+		FillList();
+	}
 
 	if (CGetSetOptions::m_bShowPersistent)
 	{
@@ -5697,6 +5724,113 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 	}
 
 	*pResult = 0;
+}
+
+// True while clips are being dragged out of the list and they could be moved into this group.
+// -1 is History (no group). Dropping on the group the list is already showing does nothing.
+bool CQPasteWnd::CanDropClipsOnGroup(int groupId)
+{
+	if (m_draggingClips == false ||
+		m_dragClipIDs.GetSize() <= 0 ||
+		groupId == 0 ||
+		groupId < -1)
+	{
+		return false;
+	}
+
+	int currentGroup = (theApp.m_GroupID > 0) ? theApp.m_GroupID : -1;
+
+	return groupId != currentGroup;
+}
+
+// Moves the clips that are being dragged into the group. Groups that are being dragged are left where they are,
+// so a group can never end up inside itself.
+bool CQPasteWnd::DropClipsOnGroup(int groupId)
+{
+	if (CanDropClipsOnGroup(groupId) == false)
+	{
+		return false;
+	}
+
+	CClipIDs ids;
+
+	try
+	{
+		for (int i = 0; i < m_dragClipIDs.GetSize(); i++)
+		{
+			int clipId = m_dragClipIDs[i];
+
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT bIsGroup FROM Main WHERE lID = %d"), clipId);
+			if (q.eof() == false && q.getIntField(_T("bIsGroup")) == 0)
+			{
+				ids.Add(clipId);
+			}
+		}
+	}
+	CATCH_SQLITE_EXCEPTION
+
+	if (ids.GetSize() <= 0)
+	{
+		return false;
+	}
+
+	Log(StrF(_T("Dropped %d clip(s) on group %d"), (int)ids.GetSize(), groupId));
+
+	ids.MoveTo(groupId);
+
+	// The list is filled again once the drag has finished
+	m_refreshAfterDrag = true;
+
+	return true;
+}
+
+// Returns the id of the group row at the point (in list client coordinates), or 0 if the point is not over a group row
+int CQPasteWnd::GetGroupAtListPoint(CPoint point, int &row)
+{
+	row = m_lstHeader.HitTest(point);
+	if (row < 0)
+	{
+		return 0;
+	}
+
+	ATL::CCritSecLock csLock(m_CritSection.m_sect);
+
+	if (row < (int)m_listItems.size() &&
+		m_listItems[row].m_bIsGroup &&
+		m_listItems[row].m_lID > 0)
+	{
+		return m_listItems[row].m_lID;
+	}
+
+	return 0;
+}
+
+DROPEFFECT CQPasteWnd::OnListClipDragOver(CPoint point)
+{
+	int row = -1;
+	int groupId = GetGroupAtListPoint(point, row);
+
+	if (groupId > 0 && CanDropClipsOnGroup(groupId))
+	{
+		m_lstHeader.SetDropHighlightRow(row);
+		return DROPEFFECT_COPY;
+	}
+
+	m_lstHeader.SetDropHighlightRow(-1);
+	return DROPEFFECT_NONE;
+}
+
+BOOL CQPasteWnd::OnListClipDrop(CPoint point)
+{
+	int row = -1;
+	int groupId = GetGroupAtListPoint(point, row);
+
+	if (groupId > 0)
+	{
+		return DropClipsOnGroup(groupId) ? TRUE : FALSE;
+	}
+
+	return FALSE;
 }
 
 DROPEFFECT CQPasteWnd::OnDragEnter(COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)

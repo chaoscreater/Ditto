@@ -213,6 +213,32 @@ CQListCtrl::CQListCtrl()
 	m_showIfClipWasPasted = TRUE;
 	m_bShowTextForFirstTenHotKeys = true;
 	m_pToolTipActions = NULL;
+	m_dropHighlightRow = -1;
+}
+
+// Lights up a row while clips are being dragged over it (-1 turns it off)
+void CQListCtrl::SetDropHighlightRow(int row)
+{
+	if (row == m_dropHighlightRow)
+	{
+		return;
+	}
+
+	int oldRow = m_dropHighlightRow;
+	m_dropHighlightRow = row;
+
+	if (::IsWindow(m_hWnd))
+	{
+		if (oldRow >= 0)
+		{
+			RedrawItems(oldRow, oldRow);
+		}
+		if (row >= 0)
+		{
+			RedrawItems(row, row);
+		}
+		UpdateWindow();
+	}
 }
 
 CQListCtrl::~CQListCtrl()
@@ -478,9 +504,18 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 			csText = csText.Mid(nSymEnd + 1);
 		}
 
+		// A group row that clips are being dragged over is drawn as selected with a border,
+		// the border tells it apart from the (selected) clips that are being dragged
+		bool isDropTarget = (nItem == m_dropHighlightRow);
+
 		// Draw the background of the list item.  Colors are selected
 		// according to the item's state.
-		if (rItem.state & LVIS_SELECTED)
+		if (isDropTarget)
+		{
+			crBkgnd = CGetSetOptions::m_Theme.ListBoxSelectedBG();
+			OldColor = pDC->SetTextColor(CGetSetOptions::m_Theme.ListBoxSelectedText());
+		}
+		else if (rItem.state & LVIS_SELECTED)
 		{
 			if (bListHasFocus)
 			{
@@ -509,6 +544,16 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 		}
 
 		pDC->FillSolidRect(rcItem, crBkgnd);
+
+		if (isDropTarget)
+		{
+			CBrush frameBrush(CGetSetOptions::m_Theme.ListBoxSelectedText());
+			CRect frame(rcItem);
+			pDC->FrameRect(frame, &frameBrush);
+			frame.DeflateRect(1, 1);
+			pDC->FrameRect(frame, &frameBrush);
+		}
+
 		nOldBKMode = pDC->SetBkMode(TRANSPARENT);
 
 		CRect rcText = rcItem;

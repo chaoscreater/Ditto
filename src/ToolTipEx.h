@@ -99,6 +99,7 @@ protected:
 	CString m_clipData;
 	CString m_originalClipData;
 	CFont m_clipDataFont;
+	CFont m_noteFont;
 	bool m_saveWindowLockout;
 	int m_clipRow;
 	bool m_showPersistant;
