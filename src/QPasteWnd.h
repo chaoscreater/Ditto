@@ -480,6 +480,7 @@ protected:
     afx_msg void OnViewcaptionbaronTop();
     afx_msg void OnMenuAutohide();
     afx_msg void OnMenuViewfulldescription();
+    afx_msg void OnMenuAddViewNote();
     afx_msg void OnMenuAllwaysontop();
     afx_msg void OnMenuNewGroup();
     afx_msg void OnMenuNewGroupSelection();

@@ -207,6 +207,7 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_COMMAND(ID_VIEWCAPTIONBARON_TOP, OnViewcaptionbaronTop)
 	ON_COMMAND(ID_MENU_AUTOHIDE, OnMenuAutohide)
 	ON_COMMAND(ID_MENU_VIEWFULLDESCRIPTION, OnMenuViewfulldescription)
+	ON_COMMAND(ID_MENU_ADDVIEWNOTE, OnMenuAddViewNote)
 	ON_COMMAND(ID_MENU_ALLWAYSONTOP, OnMenuAllwaysontop)
 	ON_COMMAND(ID_MENU_NEWGROUP, OnMenuNewGroup)
 	ON_COMMAND(ID_MENU_NEWGROUPSELECTION, OnMenuNewGroupSelection)
@@ -2337,6 +2338,27 @@ void CQPasteWnd::OnMenuAutohide()
 void CQPasteWnd::OnMenuViewfulldescription()
 {
 	this->DoAction(ActionEnums::SHOWDESCRIPTION);
+}
+
+// Right click menu: add or view the note on the clip that was right clicked
+void CQPasteWnd::OnMenuAddViewNote()
+{
+	int row = -1;
+	POSITION pos = m_lstHeader.GetFirstSelectedItemPosition();
+	if (pos != NULL)
+	{
+		row = m_lstHeader.GetNextSelectedItem(pos);
+	}
+	if (row < 0)
+	{
+		row = m_lstHeader.GetCaret();
+	}
+	if (row < 0)
+	{
+		return;
+	}
+
+	OnEditNote((WPARAM)m_lstHeader.GetItemData(row), 0);
 }
 
 void CQPasteWnd::OnMenuAllwaysontop()

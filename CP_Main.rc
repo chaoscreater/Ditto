@@ -479,6 +479,7 @@ BEGIN
             MENUITEM "Friend Fifteen",              32838
             MENUITEM SEPARATOR
         END
+        MENUITEM "Add Note / View Note",        ID_MENU_ADDVIEWNOTE
         MENUITEM "View Full Description",       32793
         POPUP "Special Paste"
         BEGIN
