@@ -118,7 +118,20 @@ BOOL CGroupTabBar::OnClipDrop(CPoint point)
 
 	if (hit >= 0 && hit < (int)m_tabs.size() && m_canDropOnTab && m_onDropOnTab && m_canDropOnTab(m_tabs[hit].m_id))
 	{
-		return m_onDropOnTab(m_tabs[hit].m_id) ? TRUE : FALSE;
+		int id = m_tabs[hit].m_id;
+
+		if (m_onDropOnTab(id) == false)
+		{
+			return FALSE;
+		}
+
+		// Clips dropped on the + tab: the parent asks for the new group's name once the drag has finished
+		if (id == GROUP_TAB_NEW)
+		{
+			NotifyNewGroup(true);
+		}
+
+		return TRUE;
 	}
 
 	return FALSE;
@@ -138,12 +151,16 @@ void CGroupTabBar::SetTabFont(CFont *pFont)
 
 bool CGroupTabBar::SetTabs(const std::vector<CGroupTabItem> &tabs)
 {
-	if (tabs == m_tabs)
+	// The + tab always goes on the end
+	std::vector<CGroupTabItem> withNewTab = tabs;
+	withNewTab.push_back(CGroupTabItem(GROUP_TAB_NEW, _T("+")));
+
+	if (withNewTab == m_tabs)
 	{
 		return false;
 	}
 
-	m_tabs = tabs;
+	m_tabs = withNewTab;
 	m_naturalWidths.clear();
 	m_layoutDirty = true;
 	m_hotIndex = HIT_NONE;
@@ -165,7 +182,10 @@ std::vector<int> CGroupTabBar::GetTabIDs() const
 	std::vector<int> ids;
 	for (size_t i = 0; i < m_tabs.size(); i++)
 	{
-		ids.push_back(m_tabs[i].m_id);
+		if (m_tabs[i].m_id != GROUP_TAB_NEW)
+		{
+			ids.push_back(m_tabs[i].m_id);
+		}
 	}
 
 	return ids;
@@ -209,6 +229,8 @@ void CGroupTabBar::RebuildNaturalWidths()
 	const int padding = Scale(12);
 	const int minWidth = Scale(44);
 	const int maxWidth = Scale(180);
+	// The + tab is narrower than the group tabs
+	const int newTabWidth = Scale(32);
 
 	CClientDC dc(this);
 	CFont *pOldFont = dc.SelectObject(GetDrawFont());
@@ -219,7 +241,7 @@ void CGroupTabBar::RebuildNaturalWidths()
 
 		int width = size.cx + padding * 2;
 		// Brackets stop the Windows min/max macros getting in the way
-		width = (std::max)(width, minWidth);
+		width = (std::max)(width, IsNewGroupTab((int)i) ? newTabWidth : minWidth);
 		width = (std::min)(width, maxWidth);
 
 		m_naturalWidths.push_back(width);
@@ -397,23 +419,32 @@ void CGroupTabBar::NotifyOrderChanged()
 	}
 }
 
+void CGroupTabBar::NotifyNewGroup(bool clipsDropped)
+{
+	CWnd *pParent = GetParent();
+	if (pParent != NULL)
+	{
+		// Posted so the new group's name is asked for after the click or the drag and drop has finished
+		pParent->PostMessage(NM_GROUP_TAB_NEW_GROUP, clipsDropped ? 1 : 0, 0);
+	}
+}
+
 int CGroupTabBar::CalcDropSlot(CPoint point) const
 {
 	int hit = HitTest(point);
+	int slot = -1;
 
 	if (hit == 0)
 	{
 		// Over History, which always stays first: drop straight after it
-		return 1;
+		slot = 1;
 	}
-
-	if (hit > 0)
+	else if (hit > 0)
 	{
 		// Left half of a tab drops before it, right half drops after it
-		return (point.x < m_rects[hit].CenterPoint().x) ? hit : hit + 1;
+		slot = (point.x < m_rects[hit].CenterPoint().x) ? hit : hit + 1;
 	}
-
-	if (hit == HIT_NONE)
+	else if (hit == HIT_NONE)
 	{
 		// Past the last tab on a row that is not full: drop after that tab
 		int last = -1;
@@ -427,18 +458,25 @@ int CGroupTabBar::CalcDropSlot(CPoint point) const
 
 		if (last >= 0 && point.x >= m_rects[last].right)
 		{
-			return last + 1;
+			slot = last + 1;
 		}
 	}
 
-	return -1;
+	// The + tab always stays last, so nothing can be dropped after it
+	if (slot > NewGroupTabIndex())
+	{
+		slot = NewGroupTabIndex();
+	}
+
+	return slot;
 }
 
 // Moves the tab at from into the gap slot (a gap number from CalcDropSlot). Returns false if nothing moved.
 bool CGroupTabBar::MoveTab(int from, int slot)
 {
-	// History (index 0) never moves and nothing can go before it
-	if (from < 1 || from >= (int)m_tabs.size() || slot < 1 || slot > (int)m_tabs.size())
+	// History (index 0) never moves and nothing can go before it.
+	// The + tab never moves and nothing can go after it.
+	if (from < 1 || from >= NewGroupTabIndex() || slot < 1 || slot > NewGroupTabIndex())
 	{
 		return false;
 	}
@@ -469,6 +507,18 @@ void CGroupTabBar::ShowOverflowMenu()
 
 	for (int i = m_overflowFrom; i < (int)m_tabs.size(); i++)
 	{
+		if (IsNewGroupTab(i))
+		{
+			// The + tab did not fit either, so it is a menu item at the bottom
+			if (i > m_overflowFrom)
+			{
+				menu.AppendMenu(MF_SEPARATOR);
+			}
+
+			menu.AppendMenu(MF_STRING, i + 1, theApp.m_Language.GetString(_T("GroupTabNewGroup"), _T("New Group...")));
+			continue;
+		}
+
 		CString text = m_tabs[i].m_text;
 		text.Replace(_T("&"), _T("&&"));
 
@@ -487,7 +537,14 @@ void CGroupTabBar::ShowOverflowMenu()
 	int cmd = menu.TrackPopupMenu(TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY, point.x, point.y, this);
 	if (cmd > 0 && cmd <= (int)m_tabs.size())
 	{
-		NotifySelected(m_tabs[cmd - 1].m_id);
+		if (IsNewGroupTab(cmd - 1))
+		{
+			NotifyNewGroup(false);
+		}
+		else
+		{
+			NotifySelected(m_tabs[cmd - 1].m_id);
+		}
 	}
 }
 
@@ -656,6 +713,7 @@ void CGroupTabBar::OnMouseMove(UINT nFlags, CPoint point)
 	// Start dragging once the mouse has moved a little with the button held down on a group tab
 	if (m_dragging == false &&
 		m_pressedIndex > 0 &&
+		IsNewGroupTab(m_pressedIndex) == false &&
 		GetCapture() == this &&
 		(nFlags & MK_LBUTTON))
 	{
@@ -803,6 +861,10 @@ void CGroupTabBar::OnLButtonUp(UINT nFlags, CPoint point)
 		if (hit == HIT_OVERFLOW)
 		{
 			ShowOverflowMenu();
+		}
+		else if (IsNewGroupTab(hit))
+		{
+			NotifyNewGroup(false);
 		}
 		else if (hit >= 0 && hit < (int)m_tabs.size())
 		{

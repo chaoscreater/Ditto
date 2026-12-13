@@ -32,8 +32,66 @@ static char THIS_FILE[] = __FILE__;
 #define TIMER_SHOW_PROPERTIES	1
 #define TIMER_HIDE_SCROL	2
 #define TIMER_SHOW_SCROLL	3
+#define TIMER_REFRESH_CLIP_TIMES	4
 
 #define VALID_TOOLTIP (m_pToolTip && ::IsWindow(m_pToolTip->m_hWnd))
+
+// The short "when" text shown on the right of each clip row, from the time the clip was last used:
+// now, 5 min, 3:15 pm (earlier today), Yesterday, Mon (in the last 6 days), then 05/12/2026
+static CString FormatClipTime(__int64 when, __int64 now)
+{
+	if (when <= 0)
+	{
+		return _T("");
+	}
+
+	__int64 age = now - when;
+
+	// A time in the future (e.g. the clock was changed) also shows as now
+	if (age < 60)
+	{
+		return _T("now");
+	}
+
+	if (age < 3600)
+	{
+		CString minutes;
+		minutes.Format(_T("%d min"), (int)(age / 60));
+		return minutes;
+	}
+
+	CTime then((__time64_t)when);
+	CTime today((__time64_t)now);
+	CTime yesterday((__time64_t)(now - 24 * 60 * 60));
+
+	CString text;
+
+	if (then.GetYear() == today.GetYear() && then.GetMonth() == today.GetMonth() && then.GetDay() == today.GetDay())
+	{
+		int hour = then.GetHour() % 12;
+		if (hour == 0)
+		{
+			hour = 12;
+		}
+
+		text.Format(_T("%d:%02d %s"), hour, then.GetMinute(), then.GetHour() < 12 ? _T("am") : _T("pm"));
+	}
+	else if (then.GetYear() == yesterday.GetYear() && then.GetMonth() == yesterday.GetMonth() && then.GetDay() == yesterday.GetDay())
+	{
+		text = _T("Yesterday");
+	}
+	else if (age < 6 * 24 * 60 * 60)
+	{
+		static const TCHAR *days[] = { _T("Sun"), _T("Mon"), _T("Tue"), _T("Wed"), _T("Thu"), _T("Fri"), _T("Sat") };
+		text = days[(then.GetDayOfWeek() - 1) % 7];
+	}
+	else
+	{
+		text.Format(_T("%02d/%02d/%04d"), then.GetDay(), then.GetMonth(), then.GetYear());
+	}
+
+	return text;
+}
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -561,6 +619,41 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 		rcText.top += m_windowDpi->Scale(1);
 		rcText.bottom -= m_windowDpi->Scale(1);
 
+		// When the clip was last used, drawn on the right of the visible part of the row.
+		// The clip's text stops short of it so they do not overlap.
+		CString timeText;
+		CRect rcTime;
+		// The row's own colour and font, put back before the time is drawn in case drawing the clip changed them
+		COLORREF rowTextColor = pDC->GetTextColor();
+		HFONT rowFont = (HFONT)::GetCurrentObject(pDC->m_hDC, OBJ_FONT);
+		int whenPos = strSymbols.Find(_T("<when:"));
+		if (whenPos >= 0)
+		{
+			__int64 when = _ttoi64(strSymbols.Mid(whenPos + 6));
+			timeText = FormatClipTime(when, (__int64)CTime::GetCurrentTime().GetTime());
+
+			if (timeText.IsEmpty() == FALSE)
+			{
+				CRect client;
+				GetClientRect(&client);
+
+				int timeWidth = pDC->GetTextExtent(timeText).cx;
+				int right = client.right - m_windowDpi->Scale(6);
+				int left = right - timeWidth;
+
+				// Leave the time out if the window is too narrow to show it and some of the clip
+				if (left - m_windowDpi->Scale(8) > rcText.left + m_windowDpi->Scale(60))
+				{
+					rcTime = CRect(left, rcText.top, right, rcText.bottom);
+					rcText.right = (std::min)(rcText.right, (LONG)(left - m_windowDpi->Scale(8)));
+				}
+				else
+				{
+					timeText.Empty();
+				}
+			}
+		}
+
 		if (m_showIfClipWasPasted &&
 			strSymbols.GetLength() > 0 &&
 			strSymbols.Find(_T("<pasted>")) >= 0) //clip was pasted from ditto
@@ -646,6 +739,18 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 			{
 				pDC->DrawText(csText, rcText, DT_VCENTER | DT_EXPANDTABS | DT_NOPREFIX);
 			}
+		}
+
+		// Lined up with the first line of the clip's text
+		if (timeText.IsEmpty() == FALSE)
+		{
+			COLORREF colorBeforeTime = pDC->SetTextColor(rowTextColor);
+			HGDIOBJ fontBeforeTime = ::SelectObject(pDC->m_hDC, rowFont);
+
+			pDC->DrawText(timeText, rcTime, DT_SINGLELINE | DT_TOP | DT_RIGHT | DT_NOPREFIX);
+
+			::SelectObject(pDC->m_hDC, fontBeforeTime);
+			pDC->SetTextColor(colorBeforeTime);
 		}
 
 		// Draw a focus rect around the item if necessary.
@@ -1409,6 +1514,9 @@ int CQListCtrl::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	//m_pToolTip->SetNotifyWnd(GetParent());
 
+	// Redraw once a minute so the time on each row ("5 min" and so on) stays up to date while the window is open
+	SetTimer(TIMER_REFRESH_CLIP_TIMES, 60 * 1000, NULL);
+
 	return 0;
 }
 
@@ -2083,6 +2191,19 @@ void CQListCtrl::OnTimer(UINT_PTR nIDEvent)
 
 		KillTimer(TIMER_SHOW_SCROLL);
 
+		callBase = false;
+	}
+	break;
+
+	case TIMER_REFRESH_CLIP_TIMES:
+	{
+		// Only redraw while the window can be seen
+		if (IsWindowVisible())
+		{
+			Invalidate(FALSE);
+		}
+
+		// The base list control would stop this timer, so it is not called
 		callBase = false;
 	}
 	break;

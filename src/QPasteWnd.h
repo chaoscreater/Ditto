@@ -184,6 +184,8 @@ public:
 	CClipIDs m_dragClipIDs;
 	bool m_draggingClips;
 	bool m_refreshAfterDrag;
+	// Clips dropped on the + tab, waiting to go into the new group once it has a name
+	CClipIDs m_newGroupDropIDs;
 	bool CanDropClipsOnGroup(int groupId);
 	bool DropClipsOnGroup(int groupId);
 	int GetGroupAtListPoint(CPoint point, int &row);
@@ -213,6 +215,8 @@ public:
 	BOOL OpenSelection(CSpecialPasteOptions pasteOptions);
     BOOL OpenIndex(int item, bool plainTextOnly = false);
 	BOOL NewGroup(bool bGroupSelection = true, int parentId = -1);
+	// Asks for the new group's name if that option is on. Returns false if the user cancelled.
+	bool AskNewGroupName(CString &name);
 
     CString LoadDescription(int nItem);
     bool SaveDescription(int nItem, CString text);
@@ -467,6 +471,7 @@ protected:
     afx_msg LRESULT OnGroupTreeMessage(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnGroupTabSelected(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnGroupTabOrderChanged(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnGroupTabNewGroup(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnEditNote(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnMenuShowGroupTabs();
     afx_msg LRESULT OnFillRestOfList(WPARAM wParam, LPARAM lParam);

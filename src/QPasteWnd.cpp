@@ -214,6 +214,7 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_MESSAGE(NM_GROUP_TREE_MESSAGE, OnGroupTreeMessage)
 	ON_MESSAGE(NM_GROUP_TAB_SELECTED, OnGroupTabSelected)
 	ON_MESSAGE(NM_GROUP_TAB_ORDER_CHANGED, OnGroupTabOrderChanged)
+	ON_MESSAGE(NM_GROUP_TAB_NEW_GROUP, OnGroupTabNewGroup)
 	ON_MESSAGE(NM_EDIT_NOTE, OnEditNote)
 	ON_COMMAND(ID_MENU_SHOWGROUPTABS, OnMenuShowGroupTabs)
 	ON_COMMAND(ID_BACK_BUTTON, OnBackButton)
@@ -1199,13 +1200,14 @@ BOOL CQPasteWnd::OpenIndex(int item, bool plainTextOnly)
 	return OpenID(m_lstHeader.GetItemData(item), pasteOptions);
 }
 
-BOOL CQPasteWnd::NewGroup(bool bGroupSelection, int parentId)
+bool CQPasteWnd::AskNewGroupName(CString &name)
 {
-	CGroupName Name;
-	CString csName("");
+	name = _T("");
 
 	if (CGetSetOptions::m_bPrompForNewGroupName)
 	{
+		CGroupName Name;
+
 		m_bHideWnd = false;
 
 		CDimWnd dimmer(this);
@@ -1214,14 +1216,24 @@ BOOL CQPasteWnd::NewGroup(bool bGroupSelection, int parentId)
 
 		m_bHideWnd = true;
 
-		if (nRet == IDOK)
-		{
-			csName = Name.m_csName;
-		}
-		else
+		if (nRet != IDOK)
 		{
 			return false;
 		}
+
+		name = Name.m_csName;
+	}
+
+	return true;
+}
+
+BOOL CQPasteWnd::NewGroup(bool bGroupSelection, int parentId)
+{
+	CString csName;
+
+	if (AskNewGroupName(csName) == false)
+	{
+		return false;
 	}
 
 	int id = NewGroupID(parentId, csName);
@@ -5750,11 +5762,21 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 
 // True while clips are being dragged out of the list and they could be moved into this group.
 // -1 is History (no group). Dropping on the group the list is already showing does nothing.
+// GROUP_TAB_NEW is the + tab, which makes a new group for the clips.
 bool CQPasteWnd::CanDropClipsOnGroup(int groupId)
 {
 	if (m_draggingClips == false ||
-		m_dragClipIDs.GetSize() <= 0 ||
-		groupId == 0 ||
+		m_dragClipIDs.GetSize() <= 0)
+	{
+		return false;
+	}
+
+	if (groupId == GROUP_TAB_NEW)
+	{
+		return true;
+	}
+
+	if (groupId == 0 ||
 		groupId < -1)
 	{
 		return false;
@@ -5794,6 +5816,14 @@ bool CQPasteWnd::DropClipsOnGroup(int groupId)
 	if (ids.GetSize() <= 0)
 	{
 		return false;
+	}
+
+	if (groupId == GROUP_TAB_NEW)
+	{
+		// Dropped on the + tab. The tab bar posts NM_GROUP_TAB_NEW_GROUP, which asks for the
+		// group's name once the drag has finished and then moves these clips into it.
+		m_newGroupDropIDs.Copy(ids);
+		return true;
 	}
 
 	Log(StrF(_T("Dropped %d clip(s) on group %d"), (int)ids.GetSize(), groupId));
@@ -5945,6 +5975,17 @@ void CQPasteWnd::GetDispInfo(NMHDR* pNMHDR, LRESULT* pResult)
 					if (m_listItems[pItem->iItem].m_dateCopied != m_listItems[pItem->iItem].m_datePasted)
 					{
 						cs += "<pasted>";
+					}
+
+					// When the clip was last used (copied or pasted), shown on the right of the row.
+					// Group rows do not show a time.
+					if (m_listItems[pItem->iItem].m_bIsGroup == false)
+					{
+						__int64 lastUsed = (std::max)(m_listItems[pItem->iItem].m_dateCopied, m_listItems[pItem->iItem].m_datePasted);
+						if (lastUsed > 0)
+						{
+							cs += StrF(_T("<when:%I64d>"), lastUsed);
+						}
 					}
 
 					// pipe is the "end of symbols" marker
@@ -6430,12 +6471,13 @@ void CQPasteWnd::OnBackButton()
 	theApp.EnterGroupID(theApp.m_GroupParentID);
 }
 
-// The tabs only show when the option is on and there is at least one group (the first tab is always History)
+// The tabs show whenever the option is on, even before there are any groups,
+// so the + tab can be used to make the first one (the first tab is always History)
 bool CQPasteWnd::IsGroupTabsVisible()
 {
 	return CGetSetOptions::m_bShowGroupTabs &&
 		::IsWindow(m_groupTabs.m_hWnd) &&
-		m_groupTabs.GetTabCount() > 1;
+		m_groupTabs.GetTabCount() > 0;
 }
 
 // Works out which tab should look selected: the top level group that contains the current group
@@ -6741,6 +6783,49 @@ LRESULT CQPasteWnd::OnGroupTabOrderChanged(WPARAM wParam, LPARAM lParam)
 
 	// Tabs have different widths, so a new order can change how many rows are needed
 	MoveControls();
+
+	return TRUE;
+}
+
+// The + tab was clicked (wParam = 0), or clips were dropped on it (wParam = 1).
+// Makes a new top level group, which gets its own tab on the end. The list stays where it is.
+LRESULT CQPasteWnd::OnGroupTabNewGroup(WPARAM wParam, LPARAM lParam)
+{
+	CClipIDs clips;
+	if (wParam == 1)
+	{
+		clips.Copy(m_newGroupDropIDs);
+	}
+	m_newGroupDropIDs.RemoveAll();
+
+	m_lstHeader.HidePopup(true);
+
+	CString name;
+	if (AskNewGroupName(name) == false)
+	{
+		m_lstHeader.SetFocus();
+		return FALSE;
+	}
+
+	// -1 = not inside another group, so it shows as a tab
+	int id = NewGroupID(-1, name);
+	if (id <= 0)
+	{
+		m_lstHeader.SetFocus();
+		return FALSE;
+	}
+
+	if (clips.GetSize() > 0)
+	{
+		Log(StrF(_T("Dropped %d clip(s) on the new group tab, moved them to new group %d"), (int)clips.GetSize(), id));
+
+		clips.MoveTo(id);
+		FillList();
+	}
+
+	UpdateGroupTabs(true);
+
+	m_lstHeader.SetFocus();
 
 	return TRUE;
 }
