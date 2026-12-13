@@ -214,6 +214,11 @@ protected:
 	afx_msg void OnKeydown(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult);
 	void DrawCopiedColorCode(CString& csText, CRect& rcText, CDC* pDC);
+
+	// The right edge (in list client coordinates) of the part of the list that can be seen,
+	// left of any scroll bar drawn over the list
+	int GetVisibleRight();
+
 	afx_msg void OnSysKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags);
 	afx_msg BOOL OnEraseBkgnd(CDC* pDC);
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);

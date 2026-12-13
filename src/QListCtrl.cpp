@@ -634,18 +634,16 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 
 			if (timeText.IsEmpty() == FALSE)
 			{
-				CRect client;
-				GetClientRect(&client);
-
 				int timeWidth = pDC->GetTextExtent(timeText).cx;
-				int right = client.right - m_windowDpi->Scale(6);
+				int right = GetVisibleRight() - m_windowDpi->Scale(6);
 				int left = right - timeWidth;
+				int gap = m_windowDpi->Scale(14);
 
 				// Leave the time out if the window is too narrow to show it and some of the clip
-				if (left - m_windowDpi->Scale(8) > rcText.left + m_windowDpi->Scale(60))
+				if (left - gap > rcText.left + m_windowDpi->Scale(60))
 				{
 					rcTime = CRect(left, rcText.top, right, rcText.bottom);
-					rcText.right = (std::min)(rcText.right, (LONG)(left - m_windowDpi->Scale(8)));
+					rcText.right = (std::min)(rcText.right, (LONG)(left - gap));
 				}
 				else
 				{
@@ -967,6 +965,35 @@ void CQListCtrl::DrawCheckerboard(CDC* pDC, CRect rect)
 	}
 }
 
+
+int CQListCtrl::GetVisibleRight()
+{
+	CRect client;
+	GetClientRect(&client);
+
+	int right = client.right;
+
+	// To hide the Windows scroll bar, the list is made wider than the window it sits in and
+	// the extra width is cut off. So the window's right edge is where the list stops being seen.
+	CWnd *pParent = GetParent();
+	if (pParent != NULL)
+	{
+		CRect parentClient;
+		pParent->GetClientRect(&parentClient);
+		pParent->ClientToScreen(&parentClient);
+		ScreenToClient(&parentClient);
+
+		right = (std::min)(right, (int)parentClient.right);
+	}
+
+	// Ditto's own thin scroll bar is drawn over the right edge of the list (12 wide while the mouse is over it)
+	if (CGetSetOptions::m_useModernScrollBar)
+	{
+		right -= m_windowDpi->Scale(12);
+	}
+
+	return right;
+}
 
 void CQListCtrl::DrawCopiedColorCode(CString& csText, CRect& rcText, CDC* pDC)
 {
