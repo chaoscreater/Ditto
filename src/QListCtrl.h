@@ -206,6 +206,8 @@ protected:
 	CRichEditCtrlEx m_rtfFormater;
 	CDPI *m_windowDpi;
 	int m_dropHighlightRow;
+	// The sideways scroll position the list was last drawn at (see RedrawAfterSidewaysScroll)
+	int m_lastHorzScrollPos;
 
 
 	// Generated message map functions
@@ -218,6 +220,11 @@ protected:
 	// The right edge (in list client coordinates) of the part of the list that can be seen,
 	// left of any scroll bar drawn over the list
 	int GetVisibleRight();
+
+	// Scrolling sideways moves what is already drawn, but the clip times stay put on the right,
+	// so the whole list is drawn again or the times would be smeared across the rows
+	void RedrawAfterSidewaysScroll();
+	afx_msg LRESULT OnLvmScroll(WPARAM wParam, LPARAM lParam);
 
 	afx_msg void OnSysKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags);
 	afx_msg BOOL OnEraseBkgnd(CDC* pDC);

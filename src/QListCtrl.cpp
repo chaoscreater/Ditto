@@ -272,6 +272,7 @@ CQListCtrl::CQListCtrl()
 	m_bShowTextForFirstTenHotKeys = true;
 	m_pToolTipActions = NULL;
 	m_dropHighlightRow = -1;
+	m_lastHorzScrollPos = 0;
 }
 
 // Lights up a row while clips are being dragged over it (-1 turns it off)
@@ -357,6 +358,7 @@ BEGIN_MESSAGE_MAP(CQListCtrl, CListCtrl)
 	ON_WM_KILLFOCUS()
 	ON_WM_MEASUREITEM_REFLECT()
 	ON_WM_MOUSEHWHEEL()
+	ON_MESSAGE(LVM_SCROLL, OnLvmScroll)
 END_MESSAGE_MAP()
 
 /////////////////////////////////////////////////////////////////////////////
@@ -522,6 +524,15 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 	if (CDDS_PREPAINT == pLVCD->nmcd.dwDrawStage)
 	{
 		*pResult = CDRF_NOTIFYITEMDRAW;
+
+		// Catches any other way the list was scrolled sideways (OnHScroll and OnLvmScroll catch the usual ones).
+		// Only part of the list is being drawn, so ask for all of it to be drawn again.
+		int pos = GetScrollPos(SB_HORZ);
+		if (pos != m_lastHorzScrollPos)
+		{
+			m_lastHorzScrollPos = pos;
+			Invalidate(FALSE);
+		}
 	}
 	else if (CDDS_ITEMPREPAINT == pLVCD->nmcd.dwDrawStage)
 	{
@@ -2045,6 +2056,36 @@ CClipFormatQListCtrl* CQListCtrl::GetItem_CF_RTF_ClipFormat(int nItem)
 void CQListCtrl::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 {
 	CListCtrl::OnHScroll(nSBCode, nPos, pScrollBar);
+
+	RedrawAfterSidewaysScroll();
+}
+
+// Scroll() (used by Ditto's own scroll bars) sends LVM_SCROLL. wParam is how far to scroll sideways.
+LRESULT CQListCtrl::OnLvmScroll(WPARAM wParam, LPARAM lParam)
+{
+	LRESULT result = Default();
+
+	if ((int)wParam != 0)
+	{
+		RedrawAfterSidewaysScroll();
+	}
+
+	return result;
+}
+
+void CQListCtrl::RedrawAfterSidewaysScroll()
+{
+	int pos = GetScrollPos(SB_HORZ);
+	if (pos == m_lastHorzScrollPos)
+	{
+		return;
+	}
+
+	m_lastHorzScrollPos = pos;
+
+	// Draw straight away, so the smeared times are never seen
+	Invalidate(FALSE);
+	UpdateWindow();
 }
 
 void CQListCtrl::DestroyAndCreateAccelerator(BOOL bCreate, CppSQLite3DB& db)
