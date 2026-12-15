@@ -573,6 +573,22 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 			csText = csText.Mid(nSymEnd + 1);
 		}
 
+		// While searching, the name of the group the clip is in, as [Group name]. It is at the start
+		// of the text and <grouplabel:N> says how many characters it takes up. Taken off the text
+		// here so the rest of the drawing sees only the clip's own text.
+		CString groupLabel;
+		int groupLabelPos = strSymbols.Find(_T("<grouplabel:"));
+		if (groupLabelPos >= 0)
+		{
+			int groupLabelLength = _ttoi(strSymbols.Mid(groupLabelPos + 12));
+			if (groupLabelLength > 0 &&
+				groupLabelLength <= csText.GetLength())
+			{
+				groupLabel = csText.Left(groupLabelLength);
+				csText = csText.Mid(groupLabelLength);
+			}
+		}
+
 		// A group row that clips are being dragged over is drawn as selected with a border,
 		// the border tells it apart from the (selected) clips that are being dragged
 		bool isDropTarget = (nItem == m_dropHighlightRow);
@@ -733,6 +749,19 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 				m_stickyImage.Draw(pDC, *m_windowDpi, this, rcText.left, rcText.top, false, false);
 				rcText.left += m_stickyImage.ImageWidth() + m_windowDpi->Scale(2);
 			}
+		}
+
+		// The group's name, after the icons and before the clip's text, on the first line.
+		// It takes up at most half of the space so some of the clip always shows.
+		if (groupLabel.IsEmpty() == FALSE &&
+			rcText.Width() > 0)
+		{
+			int labelWidth = (std::min)((int)pDC->GetTextExtent(groupLabel).cx, (int)(rcText.Width() / 2));
+			CRect rcLabel(rcText.left, rcText.top, rcText.left + labelWidth, rcText.bottom);
+
+			pDC->DrawText(groupLabel, rcLabel, DT_SINGLELINE | DT_TOP | DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
+
+			rcText.left += labelWidth + m_windowDpi->Scale(6);
 		}
 
 		if (DrawRtfText(nItem, rcText, pDC) == FALSE)

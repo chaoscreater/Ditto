@@ -33,6 +33,7 @@ public:
 		m_bIsGroup(false), 
 		m_bHasShortCut(false), 
 		m_bHasParent(false),
+		m_parentID(-1),
 		m_dateCopied(0),
 		m_datePasted(0)
 	{
@@ -50,6 +51,8 @@ public:
     bool m_bIsGroup;
     bool m_bHasShortCut;
     bool m_bHasParent;
+	// The group the clip is in, -1 if it is not in a group
+	int m_parentID;
     CString m_QuickPaste;
 	double m_clipOrder;
 	double m_clipGroupOrder;
@@ -178,6 +181,16 @@ public:
 	CCustomFriendsHelper m_customFriendsHelper;
 	bool m_noSearchResults;
 	bool m_bShowStarredClips;
+
+	// A search looks through every group, not just the open one. While one is showing the list
+	// is in History's order and each clip that is in a group shows the group's name.
+	bool m_searchAllGroups;
+	// Group names by group id, loaded when a search starts
+	std::map<int, CString> m_groupNames;
+	void LoadGroupNames();
+	CString GetGroupName(int groupId);
+	// The group whose order the list is in: the open group, or -1 for History's order
+	int ListGroupID();
 
 	// Dragging clips out of the list and dropping them on a group (a group tab or a group row)
 	CClipDropTarget m_listDropTarget;
