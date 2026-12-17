@@ -62,6 +62,8 @@ static char THIS_FILE[] = __FILE__;
 #define TIMER_ERROR_MSG			4
 #define TIMER_DRAG_HIDE_WINDOW	6
 #define TIMER_DO_ACTION	7
+// Scrolls the list while clips are dragged near its top or bottom edge (20 so it can't clash with CWndEx's timers)
+#define TIMER_DRAG_SCROLL	20
 
 #define THREAD_DO_QUERY				0
 #define THREAD_EXIT_THREAD			1
@@ -500,7 +502,11 @@ int CQPasteWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 		[this](int groupId) { return DropClipsOnGroup(groupId); });
 
 	m_listDropTarget.m_onOver = [this](CPoint point) { return OnListClipDragOver(point); };
-	m_listDropTarget.m_onLeave = [this]() { m_lstHeader.SetDropHighlightRow(-1); };
+	m_listDropTarget.m_onLeave = [this]()
+	{
+		m_lstHeader.SetDropHighlightRow(-1);
+		m_lstHeader.SetDropInsertRow(-1);
+	};
 	m_listDropTarget.m_onDrop = [this](CPoint point) { return OnListClipDrop(point); };
 	m_listDropTarget.Register(&m_lstHeader);
 
@@ -5763,14 +5769,17 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 	m_refreshAfterDrag = false;
 
 	this->SetTimer(TIMER_DRAG_HIDE_WINDOW, 500, NULL);
+	this->SetTimer(TIMER_DRAG_SCROLL, 50, NULL);
 
 	paste.DoDrag();
 
 	KillTimer(TIMER_DRAG_HIDE_WINDOW);
+	KillTimer(TIMER_DRAG_SCROLL);
 
 	m_draggingClips = false;
 	m_dragClipIDs.RemoveAll();
 	m_lstHeader.SetDropHighlightRow(-1);
+	m_lstHeader.SetDropInsertRow(-1);
 
 	// The clips were dropped on a group and moved, so the list needs to be filled again
 	if (m_refreshAfterDrag)
@@ -5891,18 +5900,395 @@ int CQPasteWnd::GetGroupAtListPoint(CPoint point, int &row)
 	return 0;
 }
 
+// The list is in three parts, each in its own order: sticky clips (and sticky groups) at the top, then the
+// other clips, then the other groups. A clip that is dragged up or down the list stays in its own part.
+static int ListPart(const CMainTable &item, bool inGroup)
+{
+	double sticky = inGroup ? item.m_stickyClipGroupOrder : item.m_stickyClipOrder;
+	if (sticky != INVALID_STICKY)
+	{
+		return 0;
+	}
+
+	return item.m_bIsGroup ? 2 : 1;
+}
+
+// The value a row is sorted on within its part of the list (highest at the top)
+static double ListRowOrder(const CMainTable &item, bool inGroup)
+{
+	if (ListPart(item, inGroup) == 0)
+	{
+		return inGroup ? item.m_stickyClipGroupOrder : item.m_stickyClipOrder;
+	}
+
+	return inGroup ? item.m_clipGroupOrder : item.m_clipOrder;
+}
+
+// True if the point is in the middle half of the row. Over a group row the middle moves the dragged clips
+// into the group, and the top and bottom edges are for putting the clips in front of or after the group.
+static bool IsInMiddleOfRow(CQListCtrl &list, CPoint point, int row)
+{
+	CRect rect;
+	if (row < 0 || list.GetItemRect(row, rect, LVIR_BOUNDS) == FALSE)
+	{
+		return true;
+	}
+
+	int quarter = rect.Height() / 4;
+
+	return point.y >= rect.top + quarter && point.y < rect.bottom - quarter;
+}
+
+// Works out where the clips being dragged would go if they were let go at this point in the list (client
+// coordinates). Returns false if they can't be moved up or down the list there. reorder.ids is left empty
+// when the clips are already in that place.
+bool CQPasteWnd::GetClipReorder(CPoint point, CClipReorder &reorder)
+{
+	reorder = CClipReorder();
+
+	// A search or the starred clips show only some of the clips, so clips are only moved in the full list
+	if (m_draggingClips == false ||
+		m_dragClipIDs.GetSize() <= 0 ||
+		m_searchAllGroups ||
+		m_bShowStarredClips)
+	{
+		return false;
+	}
+
+	int count = m_lstHeader.GetItemCount();
+	if (count <= 0)
+	{
+		return false;
+	}
+
+	// Every row is the same height, so the row is worked out from the top row on screen
+	int topRow = m_lstHeader.GetTopIndex();
+	CRect topRect;
+	if (m_lstHeader.GetItemRect(topRow, topRect, LVIR_BOUNDS) == FALSE ||
+		topRect.Height() <= 0 ||
+		point.y < topRect.top)
+	{
+		return false;
+	}
+
+	int rowHeight = topRect.Height();
+	int offset = point.y - topRect.top;
+	int insertRow = topRow + offset / rowHeight;
+	if (offset % rowHeight >= rowHeight / 2)
+	{
+		insertRow++;
+	}
+	if (insertRow > count)
+	{
+		insertRow = count;
+	}
+
+	bool inGroup = (ListGroupID() > 0);
+
+	std::vector<int> dragIds;
+	for (int i = 0; i < m_dragClipIDs.GetSize(); i++)
+	{
+		dragIds.push_back(m_dragClipIDs[i]);
+	}
+	std::sort(dragIds.begin(), dragIds.end());
+
+	ATL::CCritSecLock csLock(m_CritSection.m_sect);
+
+	int size = (int)m_listItems.size();
+
+	// Which rows are being dragged. Groups that are being dragged stay where they are.
+	std::vector<bool> dragged(size, false);
+	int first = -1;
+	for (int i = 0; i < size; i++)
+	{
+		const CMainTable &item = m_listItems[i];
+		if (item.m_lID > 0 &&
+			item.m_bIsGroup == false &&
+			std::binary_search(dragIds.begin(), dragIds.end(), (int)item.m_lID))
+		{
+			dragged[i] = true;
+			if (first < 0)
+			{
+				first = i;
+			}
+		}
+	}
+
+	if (first < 0)
+	{
+		return false;
+	}
+
+	// The clips move within the part of the list the top dragged clip is in. Rows that are still
+	// loading (m_lID <= 0) aren't known yet, so the part is only followed as far as the loaded rows go.
+	int part = ListPart(m_listItems[first], inGroup);
+
+	int start = first;
+	while (start > 0 &&
+		m_listItems[start - 1].m_lID > 0 &&
+		ListPart(m_listItems[start - 1], inGroup) == part)
+	{
+		start--;
+	}
+
+	int end = first + 1;
+	while (end < size &&
+		m_listItems[end].m_lID > 0 &&
+		ListPart(m_listItems[end], inGroup) == part)
+	{
+		end++;
+	}
+
+	// True when the part really starts or ends there, not just where the loaded rows run out
+	bool startKnown = (start == 0 || m_listItems[start - 1].m_lID > 0);
+	bool endKnown = (end >= count || (end < size && m_listItems[end].m_lID > 0));
+
+	if (insertRow < start)
+	{
+		insertRow = start;
+	}
+	if (insertRow > end)
+	{
+		insertRow = end;
+	}
+
+	// The nearest rows above and below the drop point that aren't moving
+	int above = insertRow - 1;
+	while (above >= start && dragged[above])
+	{
+		above--;
+	}
+	int below = insertRow;
+	while (below < end && dragged[below])
+	{
+		below++;
+	}
+
+	bool hasAbove = (above >= start);
+	bool hasBelow = (below < end);
+
+	// Without a row on one side, the clips can only go there if it's really the end of the part
+	if ((hasAbove == false && startKnown == false) ||
+		(hasBelow == false && endKnown == false))
+	{
+		return false;
+	}
+
+	reorder.insertRow = insertRow;
+	reorder.partStart = start;
+	reorder.partEnd = end;
+
+	std::vector<int> moving;
+	for (int i = start; i < end; i++)
+	{
+		if (dragged[i])
+		{
+			moving.push_back(i);
+		}
+	}
+
+	// Every row between the two neighbours is a dragged clip, so if all of them are there, the clips
+	// are already in this place
+	int k = (int)moving.size();
+	int between = (hasBelow ? below : end) - (hasAbove ? above + 1 : start);
+	if (between == k)
+	{
+		return true;
+	}
+
+	// The clips get order values spread evenly between the two neighbours, keeping the order they were in
+	double high = 0;
+	double low = 0;
+	if (hasAbove)
+	{
+		high = ListRowOrder(m_listItems[above], inGroup);
+	}
+	if (hasBelow)
+	{
+		low = ListRowOrder(m_listItems[below], inGroup);
+	}
+	if (hasAbove == false)
+	{
+		high = low + k + 1;
+	}
+	if (hasBelow == false)
+	{
+		low = high - k - 1;
+	}
+
+	for (int n = 0; n < k; n++)
+	{
+		reorder.ids.push_back(m_listItems[moving[n]].m_lID);
+		reorder.orders.push_back(high - (high - low) * (n + 1) / (k + 1));
+	}
+
+	return true;
+}
+
+// Saves the clips' new places and shows the list in the new order
+void CQPasteWnd::ApplyClipReorder(const CClipReorder &reorder)
+{
+	if (reorder.ids.empty())
+	{
+		return;
+	}
+
+	bool inGroup = (ListGroupID() > 0);
+	ARRAY selectIds;
+
+	for (size_t i = 0; i < reorder.ids.size(); i++)
+	{
+		CClip clip;
+		if (clip.LoadMainTable(reorder.ids[i]) == false)
+		{
+			continue;
+		}
+
+		if (inGroup)
+		{
+			if (clip.m_stickyClipGroupOrder != INVALID_STICKY)
+			{
+				clip.m_stickyClipGroupOrder = reorder.orders[i];
+			}
+			else
+			{
+				clip.m_clipGroupOrder = reorder.orders[i];
+			}
+		}
+		else
+		{
+			if (clip.m_stickyClipOrder != INVALID_STICKY)
+			{
+				clip.m_stickyClipOrder = reorder.orders[i];
+			}
+			else
+			{
+				clip.m_clipOrder = reorder.orders[i];
+			}
+		}
+
+		clip.ModifyMainTable();
+		selectIds.Add(reorder.ids[i]);
+
+		ATL::CCritSecLock csLock(m_CritSection.m_sect);
+		SyncClipDataToArrayData(clip);
+	}
+
+	Log(StrF(_T("Dragged %d clip(s) to row %d"), (int)selectIds.GetSize(), reorder.insertRow));
+
+	{
+		// Only this part of the list changed. Sorting just these rows leaves rows that are still loading alone.
+		ATL::CCritSecLock csLock(m_CritSection.m_sect);
+
+		if (reorder.partStart >= 0 &&
+			reorder.partStart < reorder.partEnd &&
+			reorder.partEnd <= (int)m_listItems.size())
+		{
+			std::vector<CMainTable>::iterator first = m_listItems.begin() + reorder.partStart;
+			std::vector<CMainTable>::iterator last = m_listItems.begin() + reorder.partEnd;
+
+			if (inGroup)
+			{
+				std::sort(first, last, CMainTable::GroupSortDesc);
+			}
+			else
+			{
+				std::sort(first, last, CMainTable::SortDesc);
+			}
+		}
+	}
+
+	SelectIds(selectIds);
+
+	m_lstHeader.RefreshVisibleRows();
+	m_lstHeader.RedrawWindow();
+}
+
+// While clips are being dragged, holding them near the top or bottom edge of the list scrolls it
+void CQPasteWnd::DragScrollList()
+{
+	if (m_draggingClips == false ||
+		::IsWindow(m_lstHeader.m_hWnd) == FALSE ||
+		m_lstHeader.IsWindowVisible() == FALSE ||
+		m_lstHeader.GetItemCount() <= 0)
+	{
+		return;
+	}
+
+	CPoint point;
+	GetCursorPos(&point);
+	m_lstHeader.ScreenToClient(&point);
+
+	CRect client;
+	m_lstHeader.GetClientRect(client);
+	if (client.PtInRect(point) == FALSE)
+	{
+		return;
+	}
+
+	CRect topRect;
+	if (m_lstHeader.GetItemRect(m_lstHeader.GetTopIndex(), topRect, LVIR_BOUNDS) == FALSE)
+	{
+		return;
+	}
+
+	int edge = topRect.Height() / 2;
+	if (edge < 4)
+	{
+		edge = 4;
+	}
+
+	UINT code;
+	if (point.y < client.top + edge)
+	{
+		code = SB_LINEUP;
+	}
+	else if (point.y >= client.bottom - edge)
+	{
+		code = SB_LINEDOWN;
+	}
+	else
+	{
+		return;
+	}
+
+	int topBefore = m_lstHeader.GetTopIndex();
+
+	m_lstHeader.SendMessage(WM_VSCROLL, MAKEWPARAM(code, 0), 0);
+
+	// The rows moved under the mouse, so the line showing where the clips will go is worked out again
+	if (m_lstHeader.GetTopIndex() != topBefore)
+	{
+		OnListClipDragOver(point);
+	}
+}
+
 DROPEFFECT CQPasteWnd::OnListClipDragOver(CPoint point)
 {
 	int row = -1;
 	int groupId = GetGroupAtListPoint(point, row);
+	bool canDropOnGroup = (groupId > 0 && CanDropClipsOnGroup(groupId));
 
-	if (groupId > 0 && CanDropClipsOnGroup(groupId))
+	CClipReorder reorder;
+	bool canReorder = GetClipReorder(point, reorder);
+
+	if (canDropOnGroup &&
+		(canReorder == false || IsInMiddleOfRow(m_lstHeader, point, row)))
 	{
+		m_lstHeader.SetDropInsertRow(-1);
 		m_lstHeader.SetDropHighlightRow(row);
 		return DROPEFFECT_COPY;
 	}
 
 	m_lstHeader.SetDropHighlightRow(-1);
+
+	if (canReorder)
+	{
+		m_lstHeader.SetDropInsertRow(reorder.insertRow);
+		return DROPEFFECT_COPY;
+	}
+
+	m_lstHeader.SetDropInsertRow(-1);
 	return DROPEFFECT_NONE;
 }
 
@@ -5910,12 +6296,24 @@ BOOL CQPasteWnd::OnListClipDrop(CPoint point)
 {
 	int row = -1;
 	int groupId = GetGroupAtListPoint(point, row);
+	bool canDropOnGroup = (groupId > 0 && CanDropClipsOnGroup(groupId));
 
-	if (groupId > 0)
+	CClipReorder reorder;
+	bool canReorder = GetClipReorder(point, reorder);
+
+	if (canDropOnGroup &&
+		(canReorder == false || IsInMiddleOfRow(m_lstHeader, point, row)))
 	{
 		return DropClipsOnGroup(groupId) ? TRUE : FALSE;
 	}
 
+	if (canReorder)
+	{
+		ApplyClipReorder(reorder);
+	}
+
+	// Moving clips up or down the list isn't a paste, so the drop is reported as not taken. That stops
+	// the drag marking the clips as pasted, which can move them back to the top of the list.
 	return FALSE;
 }
 
@@ -7313,6 +7711,10 @@ void CQPasteWnd::OnTimer(UINT_PTR nIDEvent)
 			HideQPasteWindow(false, false);
 			KillTimer(TIMER_DRAG_HIDE_WINDOW);
 		}
+	}
+	else if (nIDEvent == TIMER_DRAG_SCROLL)
+	{
+		DragScrollList();
 	}
 	else if (nIDEvent == TIMER_DO_ACTION)
 	{

@@ -272,7 +272,39 @@ CQListCtrl::CQListCtrl()
 	m_bShowTextForFirstTenHotKeys = true;
 	m_pToolTipActions = NULL;
 	m_dropHighlightRow = -1;
+	m_dropInsertRow = -1;
 	m_lastHorzScrollPos = 0;
+}
+
+// Draws a line where clips being dragged up or down the list will go: across the top of this row,
+// or under the last row when row is the number of rows. -1 takes the line away.
+void CQListCtrl::SetDropInsertRow(int row)
+{
+	if (row == m_dropInsertRow)
+	{
+		return;
+	}
+
+	int oldRow = m_dropInsertRow;
+	m_dropInsertRow = row;
+
+	if (::IsWindow(m_hWnd))
+	{
+		int count = GetItemCount();
+
+		// The line under the last row is drawn by the last row
+		if (oldRow >= 0 && count > 0)
+		{
+			int redraw = min(oldRow, count - 1);
+			RedrawItems(redraw, redraw);
+		}
+		if (row >= 0 && count > 0)
+		{
+			int redraw = min(row, count - 1);
+			RedrawItems(redraw, redraw);
+		}
+		UpdateWindow();
+	}
 }
 
 // Lights up a row while clips are being dragged over it (-1 turns it off)
@@ -832,6 +864,30 @@ void CQListCtrl::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 			pDC->SelectObject(hOldFont);
 			pDC->SetTextColor(localOldTextColor);
 			pDC->SelectObject(pOldPen);
+		}
+
+		// The line that shows where clips being dragged up or down the list will go
+		if (m_dropInsertRow >= 0)
+		{
+			int lineHeight = m_windowDpi ? m_windowDpi->Scale(2) : 2;
+			CRect line(rcItem);
+			bool drawLine = false;
+
+			if (nItem == m_dropInsertRow)
+			{
+				line.bottom = line.top + lineHeight;
+				drawLine = true;
+			}
+			else if (nItem == m_dropInsertRow - 1 && m_dropInsertRow >= GetItemCount())
+			{
+				line.top = line.bottom - lineHeight;
+				drawLine = true;
+			}
+
+			if (drawLine)
+			{
+				pDC->FillSolidRect(line, CGetSetOptions::m_Theme.ListBoxOddRowsText());
+			}
 		}
 
 		// restore the previous values

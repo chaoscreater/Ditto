@@ -204,6 +204,21 @@ public:
 	int GetGroupAtListPoint(CPoint point, int &row);
 	DROPEFFECT OnListClipDragOver(CPoint point);
 	BOOL OnListClipDrop(CPoint point);
+
+	// Dragging clips up or down the list to put them in a different order
+	struct CClipReorder
+	{
+		CClipReorder() : insertRow(-1), partStart(0), partEnd(0) {}
+
+		int insertRow;               // the row the clips go in front of (the number of rows: under the last row)
+		int partStart;               // the rows of the part of the list the clips move in (sticky clips, other clips or groups)
+		int partEnd;
+		std::vector<int> ids;        // the clips that move, top first. Empty when they're already in that place
+		std::vector<double> orders;  // the order value each of those clips gets
+	};
+	bool GetClipReorder(CPoint point, CClipReorder &reorder);
+	void ApplyClipReorder(const CClipReorder &reorder);
+	void DragScrollList();
 	CAccel m_timerAction;
 	__int64 m_lastDbWrite;
 	bool m_pendingRefresh;

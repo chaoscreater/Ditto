@@ -161,6 +161,10 @@ public:
 	// Lights up a row while clips are being dragged over it, -1 turns it off
 	void SetDropHighlightRow(int row);
 
+	// Draws a line across the top of this row (or under the last row when row is the number of rows)
+	// to show where clips being dragged up or down the list will go, -1 takes it away
+	void SetDropInsertRow(int row);
+
 	void SetDpiInfo(CDPI *dpi);
 
 	void CreateSmallFont();
@@ -206,6 +210,7 @@ protected:
 	CRichEditCtrlEx m_rtfFormater;
 	CDPI *m_windowDpi;
 	int m_dropHighlightRow;
+	int m_dropInsertRow;
 	// The sideways scroll position the list was last drawn at (see RedrawAfterSidewaysScroll)
 	int m_lastHorzScrollPos;
 
