@@ -1571,22 +1571,8 @@ BOOL CQPasteWnd::FillList(CString csSQLSearch)
 			"Main.bIsGroup ASC, "
 			"Main.clipOrder DESC";
 
-		if (CGetSetOptions::m_bShowAllClipsInMainList)
-		{
-			if (CGetSetOptions::GetShowGroupsInMainList())
-			{
-				//found to be slower on large databases
-				strFilter = "((Main.bIsGroup = 1 AND Main.lParentID = -1) OR Main.bIsGroup = 0)";
-			}
-			else
-			{
-				strFilter = "(Main.bIsGroup = 0)";
-			}
-		}
-		else
-		{
-			strFilter = "((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))";
-		}
+		strFilter = CGetSetOptions::GetMainListFilter();
+		m_lastMainListFilter = strFilter;
 	}
 	else
 		// it's some other group
@@ -5731,6 +5717,17 @@ LRESULT CQPasteWnd::OnPostOptions(WPARAM wParam, LPARAM lParam)
 		m_lstHeader.EnableToolTips(FALSE);
 	}
 
+	// A setting that changes which rows History shows (such as "Hide groups in main list") was changed
+	if (theApp.m_GroupID < 0 &&
+		m_bShowStarredClips == false &&
+		m_lastMainListFilter.IsEmpty() == FALSE &&
+		m_lastMainListFilter != CGetSetOptions::GetMainListFilter())
+	{
+		CString csText;
+		m_search.GetWindowText(csText);
+		FillList(csText);
+	}
+
 	return 1;
 }
 
@@ -8245,18 +8242,7 @@ void CQPasteWnd::OnMenuGoToEntry()
 		return;
 	}
 
-	CString filter;
-	if (CGetSetOptions::m_bShowAllClipsInMainList)
-	{
-		if (CGetSetOptions::GetShowGroupsInMainList())
-			filter = _T("((Main.bIsGroup = 1 AND Main.lParentID = -1) OR Main.bIsGroup = 0)");
-		else
-			filter = _T("(Main.bIsGroup = 0)");
-	}
-	else
-	{
-		filter = _T("((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))");
-	}
+	CString filter = CGetSetOptions::GetMainListFilter();
 
 	int targetIndex = -1;
 	try

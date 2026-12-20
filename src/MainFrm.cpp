@@ -648,22 +648,7 @@ void CMainFrame::DoFirstTenPositionsPaste(int nPos)
 				"Main.stickyClipOrder DESC, "
 				"Main.clipOrder DESC";
 
-			if (CGetSetOptions::m_bShowAllClipsInMainList)
-			{
-				if (CGetSetOptions::GetShowGroupsInMainList())
-				{
-					//found to be slower on large databases
-					strFilter = "((Main.bIsGroup = 1 AND Main.lParentID = -1) OR Main.bIsGroup = 0)";
-				}
-				else
-				{
-					strFilter = "(Main.bIsGroup = 0)";
-				}
-			}
-			else
-			{
-				strFilter = "((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))";
-			}
+			strFilter = CGetSetOptions::GetMainListFilter();
 		}
 		else
 		{

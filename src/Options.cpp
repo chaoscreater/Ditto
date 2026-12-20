@@ -2527,6 +2527,42 @@ void CGetSetOptions::SetShowGroupsInMainList(BOOL val)
 	SetProfileLong(_T("ShowGroupsInMainList"), val);
 }
 
+BOOL CGetSetOptions::GetHideGroupsInMainList()
+{
+	return GetProfileLong(_T("HideGroupsInMainList"), 0);
+}
+
+void CGetSetOptions::SetHideGroupsInMainList(BOOL val)
+{
+	SetProfileLong(_T("HideGroupsInMainList"), val);
+}
+
+CString CGetSetOptions::GetMainListFilter()
+{
+	bool hideGroups = (GetHideGroupsInMainList() != FALSE);
+
+	if (m_bShowAllClipsInMainList)
+	{
+		// Every clip, whether or not it's in a group
+		if (GetShowGroupsInMainList() &&
+			hideGroups == false)
+		{
+			//found to be slower on large databases
+			return _T("((Main.bIsGroup = 1 AND Main.lParentID = -1) OR Main.bIsGroup = 0)");
+		}
+
+		return _T("(Main.bIsGroup = 0)");
+	}
+
+	// Only the clips that aren't in any group
+	if (hideGroups)
+	{
+		return _T("(Main.bIsGroup = 0 AND Main.lParentID = -1)");
+	}
+
+	return _T("((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))");
+}
+
 void CGetSetOptions::SetGroupDoubleClickTimeMS(int val)
 {
 	SetProfileLong(_T("GroupDoubleClickTimeMS"), val);

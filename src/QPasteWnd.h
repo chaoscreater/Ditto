@@ -182,6 +182,10 @@ public:
 	bool m_noSearchResults;
 	bool m_bShowStarredClips;
 
+	// Which rows History was last filled with (CGetSetOptions::GetMainListFilter). When the settings window
+	// closes with that changed, History is filled again so the change shows straight away.
+	CString m_lastMainListFilter;
+
 	// A search looks through every group, not just the open one. While one is showing the list
 	// is in History's order and each clip that is in a group shows the group's name.
 	bool m_searchAllGroups;

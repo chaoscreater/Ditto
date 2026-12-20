@@ -530,6 +530,14 @@ public:
 	static BOOL GetShowGroupsInMainList();
 	static void SetShowGroupsInMainList(BOOL val);
 
+	// "Hide groups in main list": History lists no groups at all, whatever the other main list settings say
+	static BOOL GetHideGroupsInMainList();
+	static void SetHideGroupsInMainList(BOOL val);
+
+	// Which rows History lists: the WHERE part of its query. Follows "Show clips that are in groups in main
+	// list", ShowGroupsInMainList and "Hide groups in main list".
+	static CString GetMainListFilter();
+
 	static void SetGroupDoubleClickTimeMS(int val);
 	static int GetGroupDoubleClickTimeMS();
 
