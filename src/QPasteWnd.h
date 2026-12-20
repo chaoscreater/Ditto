@@ -196,6 +196,9 @@ public:
 	CClipDropTarget m_listDropTarget;
 	CClipIDs m_dragClipIDs;
 	bool m_draggingClips;
+	// True when what's being dragged includes at least one clip that isn't a group. Only clips can be
+	// dropped into a group, so dragging nothing but groups only moves them up or down the list.
+	bool m_dragHasClips;
 	bool m_refreshAfterDrag;
 	// Clips dropped on the + tab, waiting to go into the new group once it has a name
 	CClipIDs m_newGroupDropIDs;
@@ -205,7 +208,7 @@ public:
 	DROPEFFECT OnListClipDragOver(CPoint point);
 	BOOL OnListClipDrop(CPoint point);
 
-	// Dragging clips up or down the list to put them in a different order
+	// Dragging clips or groups up or down the list to put them in a different order
 	struct CClipReorder
 	{
 		CClipReorder() : insertRow(-1), partStart(0), partEnd(0) {}

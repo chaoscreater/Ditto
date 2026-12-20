@@ -94,6 +94,7 @@ CQPasteWnd::CQPasteWnd()
 	m_pendingRefresh = false;
 	m_lastNonActiveMouseMove = 0;
 	m_draggingClips = false;
+	m_dragHasClips = false;
 	m_refreshAfterDrag = false;
 }
 
@@ -5768,6 +5769,32 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 	m_draggingClips = true;
 	m_refreshAfterDrag = false;
 
+	// Whether any of them is a clip rather than a group. A row that isn't in the list is counted as a clip.
+	m_dragHasClips = false;
+	{
+		std::vector<int> groupIds;
+		{
+			ATL::CCritSecLock csLock(m_CritSection.m_sect);
+			for (size_t i = 0; i < m_listItems.size(); i++)
+			{
+				if (m_listItems[i].m_bIsGroup && m_listItems[i].m_lID > 0)
+				{
+					groupIds.push_back(m_listItems[i].m_lID);
+				}
+			}
+		}
+		std::sort(groupIds.begin(), groupIds.end());
+
+		for (int i = 0; i < clips.GetSize(); i++)
+		{
+			if (std::binary_search(groupIds.begin(), groupIds.end(), (int)clips[i]) == false)
+			{
+				m_dragHasClips = true;
+				break;
+			}
+		}
+	}
+
 	this->SetTimer(TIMER_DRAG_HIDE_WINDOW, 500, NULL);
 	this->SetTimer(TIMER_DRAG_SCROLL, 50, NULL);
 
@@ -5777,6 +5804,7 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 	KillTimer(TIMER_DRAG_SCROLL);
 
 	m_draggingClips = false;
+	m_dragHasClips = false;
 	m_dragClipIDs.RemoveAll();
 	m_lstHeader.SetDropHighlightRow(-1);
 	m_lstHeader.SetDropInsertRow(-1);
@@ -5799,9 +5827,11 @@ void CQPasteWnd::OnBegindrag(NMHDR* pNMHDR, LRESULT* pResult)
 // True while clips are being dragged out of the list and they could be moved into this group.
 // -1 is History (no group). Dropping on the group the list is already showing does nothing.
 // GROUP_TAB_NEW is the + tab, which makes a new group for the clips.
+// Groups aren't put inside other groups this way, so dragging nothing but groups can't drop on a group.
 bool CQPasteWnd::CanDropClipsOnGroup(int groupId)
 {
 	if (m_draggingClips == false ||
+		m_dragHasClips == false ||
 		m_dragClipIDs.GetSize() <= 0)
 	{
 		return false;
@@ -5901,7 +5931,7 @@ int CQPasteWnd::GetGroupAtListPoint(CPoint point, int &row)
 }
 
 // The list is in three parts, each in its own order: sticky clips (and sticky groups) at the top, then the
-// other clips, then the other groups. A clip that is dragged up or down the list stays in its own part.
+// other clips, then the other groups. A clip or group that is dragged up or down the list stays in its own part.
 static int ListPart(const CMainTable &item, bool inGroup)
 {
 	double sticky = inGroup ? item.m_stickyClipGroupOrder : item.m_stickyClipOrder;
@@ -5996,14 +6026,13 @@ bool CQPasteWnd::GetClipReorder(CPoint point, CClipReorder &reorder)
 
 	int size = (int)m_listItems.size();
 
-	// Which rows are being dragged. Groups that are being dragged stay where they are.
+	// Which rows are being dragged, clips and groups alike
 	std::vector<bool> dragged(size, false);
 	int first = -1;
 	for (int i = 0; i < size; i++)
 	{
 		const CMainTable &item = m_listItems[i];
 		if (item.m_lID > 0 &&
-			item.m_bIsGroup == false &&
 			std::binary_search(dragIds.begin(), dragIds.end(), (int)item.m_lID))
 		{
 			dragged[i] = true;
@@ -6174,7 +6203,7 @@ void CQPasteWnd::ApplyClipReorder(const CClipReorder &reorder)
 		SyncClipDataToArrayData(clip);
 	}
 
-	Log(StrF(_T("Dragged %d clip(s) to row %d"), (int)selectIds.GetSize(), reorder.insertRow));
+	Log(StrF(_T("Dragged %d clip(s)/group(s) to row %d"), (int)selectIds.GetSize(), reorder.insertRow));
 
 	{
 		// Only this part of the list changed. Sorting just these rows leaves rows that are still loading alone.
