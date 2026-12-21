@@ -246,6 +246,7 @@ protected:
 public:
 	afx_msg void OnKillFocus(CWnd* pNewWnd);
 	afx_msg void OnMouseHWheel(UINT nFlags, short zDelta, CPoint pt);
+	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
 };
 
 /////////////////////////////////////////////////////////////////////////////

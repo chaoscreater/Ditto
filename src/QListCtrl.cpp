@@ -390,6 +390,7 @@ BEGIN_MESSAGE_MAP(CQListCtrl, CListCtrl)
 	ON_WM_KILLFOCUS()
 	ON_WM_MEASUREITEM_REFLECT()
 	ON_WM_MOUSEHWHEEL()
+	ON_WM_MOUSEWHEEL()
 	ON_MESSAGE(LVM_SCROLL, OnLvmScroll)
 END_MESSAGE_MAP()
 
@@ -2653,4 +2654,16 @@ void CQListCtrl::OnMouseHWheel(UINT nFlags, short zDelta, CPoint pt)
 	}
 
 	//CListCtrl::OnMouseHWheel(nFlags, zDelta, pt);
+}
+
+BOOL CQListCtrl::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
+{
+	// When every row fits and there is nothing to scroll up or down, the Windows list control
+	// scrolls sideways on the wheel instead. Ignore the wheel then; Shift+wheel still scrolls sideways.
+	if (GetItemCount() <= GetCountPerPage())
+	{
+		return TRUE;
+	}
+
+	return CListCtrl::OnMouseWheel(nFlags, zDelta, pt);
 }
